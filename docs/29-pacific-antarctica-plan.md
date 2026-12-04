@@ -42,6 +42,21 @@ While counting species for this plan (4 Dec), GBIF's answers changed shape.
   - It stores the status "present" as `DETECTED`. The search accepts `PRESENT` as another name for it; the table doesn't.
   - Its plain `specieskey` is from Catalogue of Life. The GBIF Backbone keys, which the names come from, are `occurrence.gbif_classification.specieskey`.
   - Both are fixed, and GBIF's validator accepts the new query. The builder now stops if a download has no rows.
+- **Second try (4 Dec):** download [0002116-261203113834103](https://doi.org/10.15468/dl.478uj6): 8,336,797 rows (183 MB), ready in **61 minutes**. The GitHub run that asked for it was cancelled after 1½ minutes, but GBIF made the download anyway.
+- **Comparison** (built on this PC with `--counts 0002116-261203113834103`, against packs-2026-11-8):
+
+  | Pack | Published | New | Gained | Lost |
+  |---|---:|---:|---:|---:|
+  | China | 59,592 | 60,162 | 612 | 42 |
+  | Brazil | 87,925 | 88,429 | 512 | 8 |
+  | France | 61,508 | 62,089 | 585 | 4 |
+  | California | 35,140 | 35,194 | 64 | 10 |
+
+  - **Lost:** I asked GBIF about 40 of China's 42 lost species and all of the others. None still has 5 or more records, because GBIF's data has changed since November.
+  - **Back:** Oregon-grape (France, 12,436 records), Collared Trogon (Brazil, 2,546), European grape (California), and the reptiles (Common Wall Lizard, Green Turtle, Western Fence Lizard, Schlegel's Japanese Gecko).
+  - **Record counts agree** with the published packs (Collared Trogon 2,541 then, 2,546 now), so the download counts by GBIF Backbone keys.
+  - **Checks:** `check_species_packs.py --published` passes all four, shrink check included. Installs take 7.6–15.9 s.
+  - **The packs run's time limit:** 61–76 minutes of waiting plus about 1 hour of building fits inside its 4 hours.
 
 ## 2. What you get
 
