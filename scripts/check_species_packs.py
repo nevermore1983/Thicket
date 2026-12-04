@@ -1,6 +1,6 @@
 """Check built species packs the way Thicket will use them, before they're published.
 
-    uv run python scripts/check_species_packs.py build/packs [--complete]
+    uv run python scripts/check_species_packs.py build/packs [--complete] [--published FILE]
 
 Each pack is checked against manifest-3.json (size, SHA-256), then installed into a fresh
 Thicket database with the app's own code (on top of the UK list, as for a UK user who
@@ -10,6 +10,10 @@ with --complete (the workflow) every region Thicket knows must have a pack. Repo
 its categories ("Other"), how many have no English name, how many were linked to a UK
 species instead of being added, and how long installing took. Exits 1 if anything is
 wrong, so the workflow publishes nothing.
+
+With --published (the workflow passes the manifest-3.json Thicket uses now), a pack with
+far fewer species than its published version is a problem too: a change at GBIF once
+quietly cut every big pack to 1,000 species (docs/29 step 1).
 """
 
 from __future__ import annotations
@@ -56,9 +60,20 @@ TINY = {
     "bh": 300,
     "qa": 400,
 }
+SHRINK_LIMIT = 0.8  # a pack with under 80% of its published species is suspicious
 
 
-def check(folder: Path, complete: bool = False) -> list[str]:
+def shrunk(packs: list[dict], published: list[dict]) -> list[str]:
+    """Packs with far fewer species than their published version (new regions: none)."""
+    before = {p["region"]: p["species"] for p in published}
+    return [
+        f"{p['file']}: {p['species']:,} species, but the published pack has {before[p['region']]:,}"
+        for p in packs
+        if p["region"] in before and p["species"] < SHRINK_LIMIT * before[p["region"]]
+    ]
+
+
+def check(folder: Path, complete: bool = False, published: Path | None = None) -> list[str]:
     """Problems found (none: all good)."""
     manifest = json.loads((folder / "manifest-3.json").read_text(encoding="utf-8"))
     v2 = json.loads((folder / "manifest-2.json").read_text(encoding="utf-8"))
@@ -70,6 +85,9 @@ def check(folder: Path, complete: bool = False) -> list[str]:
     known_to_1_6_0 = [p for p in manifest["packs"] if in_1_6_0(p["region"])]
     if v2["packs"] != known_to_1_6_0:
         problems.append("manifest-2.json isn't the packs Thicket 1.6.0 knows")
+    if published is not None:
+        before = json.loads(published.read_text(encoding="utf-8"))
+        problems += shrunk(manifest["packs"], before["packs"])
     if complete:
         missing = sorted(set(REGIONS) - {UK} - {p["region"] for p in manifest["packs"]})
         if missing:
@@ -138,7 +156,9 @@ def _uk_library(path: Path) -> None:
 
 
 def main() -> int:
-    problems = check(Path(sys.argv[1]), complete="--complete" in sys.argv[2:])
+    args = sys.argv[2:]
+    published = Path(args[args.index("--published") + 1]) if "--published" in args else None
+    problems = check(Path(sys.argv[1]), complete="--complete" in args, published=published)
     for p in problems:
         print(f"PROBLEM: {p}")
         note("Species pack check", f"E {p}")  # a public note on GitHub's run page

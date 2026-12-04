@@ -4,6 +4,8 @@ no internet and no GBIF file needed."""
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from build_species_packs import (
@@ -487,3 +489,103 @@ def test_the_name_most_sources_agree_on_comes_first():
         Candidate("Grey Heron", "IOC World Bird List"),
     ]
     assert choose_names(heron, True, ASIA_NAMES)[0] == "Grey Heron"
+
+
+# ---- species counts from a GBIF SQL download (docs/29-pacific-antarctica-plan.md, step 1)
+def test_each_region_is_made_of_the_downloads_areas():
+    import build_species_packs as b
+
+    def area(region, *filters):
+        return b.Area(region, region, filters, "Europe")
+
+    assert b.sql_areas(area("fr", ("country", "FR"))) == ("FR",)
+    nsw = area(
+        "au-nsw", ("country", "AU"), ("gadmLevel1Gid", "AUS.5_1"), ("gadmLevel1Gid", "AUS.4_1")
+    )
+    assert b.sql_areas(nsw) == ("AUS.5_1", "AUS.4_1")  # Jervis Bay joins New South Wales
+    assert b.sql_areas(area("ru-eu", *b.SPECIAL_FILTERS["ru-eu"])) == ("RU-EU",)
+    assert b.sql_areas(area("ru", ("country", "RU"))) == ("RU", "RU-EU")  # all of Russia
+    # the query names the same parts, and counts the same kinds of record as before
+    assert "'RU-EU'" in b.COUNTS_SQL and "decimallongitude >= 19" in b.COUNTS_SQL
+    assert all(f"'{kind}'" in b.COUNTS_SQL for kind in b.COUNTED)
+
+
+def test_counts_are_summed_over_a_regions_areas_then_the_few_dropped():
+    import build_species_packs as b
+
+    areas = [
+        b.Area("ru", "Russia", (("country", "RU"),), "Europe"),
+        b.Area("ru-eu", "Western Russia", b.SPECIAL_FILTERS["ru-eu"], "Europe"),
+        b.Area("fr", "France", (("country", "FR"),), "Europe"),
+    ]
+    rows = [
+        ("RU-EU", 1, 3),  # 3 + 2: enough for all of Russia, not for the west alone
+        ("RU", 1, 2),
+        ("RU-EU", 2, 40),
+        ("FR", 3, 4),  # too few
+        ("FR", 4, 5),
+        ("DE", 5, 99),  # no pack asked for
+    ]
+    assert b.area_counts(rows, areas, 5) == {"ru": {1: 5, 2: 40}, "ru-eu": {2: 40}, "fr": {4: 5}}
+
+
+def test_a_downloads_table_is_read_from_its_zip(tmp_path):
+    import zipfile
+
+    import build_species_packs as b
+
+    path = tmp_path / "0001234-261204120000000.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "0001234-261204120000000.csv",
+            "area\tspecieskey\trecords\nFR\t2481174\t1720\n\t5\t9\nUSA.5_1\t5231190\t12\n",
+        )
+    assert list(b.download_rows(path)) == [("FR", 2481174, 1720), ("USA.5_1", 5231190, 12)]
+
+
+def test_the_download_is_waited_for_until_gbif_has_made_it(monkeypatch):
+    import build_species_packs as b
+
+    answers = iter(["PREPARING", "RUNNING", "RUNNING", "SUCCEEDED"])
+    monkeypatch.setattr(
+        b,
+        "get_json",
+        lambda path, params=None: {"key": path.split("/")[-1], "status": next(answers)},
+    )
+    monkeypatch.setattr(b.time, "sleep", lambda s: None)
+    assert b.wait_for_download("0001234")["status"] == "SUCCEEDED"
+
+    monkeypatch.setattr(b, "get_json", lambda path, params=None: {"status": "FAILED"})
+    with pytest.raises(SystemExit, match="didn't work"):
+        b.wait_for_download("0001234")
+
+
+def test_without_a_gbif_account_or_a_download_the_builder_says_what_it_needs(monkeypatch):
+    import build_species_packs as b
+
+    monkeypatch.delenv("GBIF_USER", raising=False)
+    monkeypatch.delenv("GBIF_PASSWORD", raising=False)
+    with pytest.raises(SystemExit, match="GBIF_USER"):
+        b.counts_download(None)
+
+
+def test_gbif_asking_us_to_slow_down_is_waited_out_not_a_failure(monkeypatch):
+    import io
+    import urllib.error
+
+    import build_species_packs as b
+
+    answers = [429] * 6 + [200]  # more than the 5 tries a real failure gets
+    waits = []
+
+    def urlopen(request, timeout):
+        code = answers.pop(0)
+        if code == 429:
+            headers = {"Retry-After": "2"} if len(answers) == 1 else {}
+            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", headers, None)
+        return io.BytesIO(b'{"ok": true}')
+
+    monkeypatch.setattr(b.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(b.time, "sleep", waits.append)
+    assert b.get_json("occurrence/search") == {"ok": True}
+    assert waits == [5, 10, 15, 20, 25, 2]  # longer each time, or as long as GBIF says

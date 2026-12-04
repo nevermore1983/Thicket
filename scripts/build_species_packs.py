@@ -33,15 +33,19 @@ and manifest.json (the US states only, for older versions): see write_manifests(
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import gzip
 import hashlib
 import io
 import json
+import os
 import re
+import shutil
 import sys
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -83,7 +87,24 @@ COUNTED = (  # kinds of record that show a species lives there
     "MATERIAL_SAMPLE",
     "OCCURRENCE",
 )
-PAGE = 20_000
+# Every region's species are counted in one GBIF SQL download (docs/29 step 1). GBIF's
+# search lists at most 1,000 species per answer since late Nov 2026, and longer lists
+# aren't reliable across pages. The download counts records per area and species: a
+# country, a US, Canadian or Australian state (its GADM id), and Russia west of 60°E
+# ("RU-EU") apart from the rest of Russia ("RU"), so that each pack is a sum of areas.
+SQL_AREA = (
+    "CASE WHEN countrycode IN ('US', 'CA', 'AU') THEN level1gid "
+    "WHEN countrycode = 'RU' AND decimallongitude >= 19 AND decimallongitude <= 60 "
+    "THEN 'RU-EU' ELSE countrycode END"
+)
+COUNTS_SQL = (
+    f"SELECT {SQL_AREA} AS area, specieskey, COUNT(*) AS records FROM occurrence "
+    "WHERE occurrencestatus = 'PRESENT' AND basisofrecord IN ("
+    + ", ".join(f"'{b}'" for b in COUNTED)
+    + f") AND specieskey IS NOT NULL GROUP BY {SQL_AREA}, specieskey"
+)
+DOWNLOAD_WAIT = 4 * 3600  # seconds to wait for GBIF to make the download, at most
+DOWNLOAD_POLL = 60
 # Species pages (one species each) answer in well under a second: a stalled one is
 # retried after 30 s, not the 3 minutes a big search may need. They're asked 4 at a time,
 # which is gentle on GBIF's public API and makes the ~24,000 a full run needs take about
@@ -92,8 +113,8 @@ SPECIES_PAGE_TIMEOUT = 30
 LOOKUPS_AT_ONCE = 4
 FORMAT = 1  # manifest format; Thicket refuses a newer one
 CITATION = (
-    "Species and record counts: GBIF.org ({date}), GBIF Occurrence Search, "
-    "https://www.gbif.org/. Names: GBIF Secretariat (2023), GBIF Backbone Taxonomy, "
+    "Species and record counts: GBIF.org ({date}) GBIF Occurrence Download, "
+    "https://doi.org/{doi}. Names: GBIF Secretariat (2023), GBIF Backbone Taxonomy, "
     "checklist dataset, https://doi.org/10.15468/39omei, CC BY 4.0."
 )
 
@@ -391,21 +412,38 @@ def is_hybrid_cross(scientific_name: str) -> bool:
 
 
 # ---- GBIF's API -------------------------------------------------------------------------
+SLOW_DOWNS = 20  # "too many requests" answers a question may get before the run stops
+
+
 def get_json(path: str, params: dict | list | None = None, timeout: float = 180) -> dict:
+    """GBIF's answer. A failure is tried again 4 times. GBIF asking us to slow down (429)
+    isn't a failure: we wait as long as it says, or a little longer each time."""
     query = urllib.parse.urlencode(params or {}, doseq=True)
     url = f"{API}/{path}" + (f"?{query}" if query else "")
-    for attempt in range(5):
+    failures = slow_downs = 0
+    while True:
         try:
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.load(response)
         except (OSError, ValueError) as exc:
-            if attempt == 4:
-                raise
-            wait = 5 * (attempt + 1)
-            print(f"  GBIF didn't answer ({exc}); trying again in {wait} s", flush=True)
+            if isinstance(exc, urllib.error.HTTPError) and exc.code == 429:
+                slow_downs += 1
+                if slow_downs > SLOW_DOWNS:
+                    raise
+                wait = min(_seconds(exc.headers.get("Retry-After")) or 5 * slow_downs, 60)
+            else:
+                failures += 1
+                if failures == 5:
+                    raise
+                wait = 5 * failures
+                print(f"  GBIF didn't answer ({exc}); trying again in {wait} s", flush=True)
             time.sleep(wait)
-    raise AssertionError("unreachable")
+
+
+def _seconds(retry_after: str | None) -> int | None:
+    """A Retry-After header's wait, when it's a number of seconds."""
+    return int(retry_after) if retry_after and retry_after.strip().isdigit() else None
 
 
 def species_pages(keys) -> dict[int, dict]:
@@ -581,26 +619,119 @@ SOURCES_OF_AREAS = (
 )
 
 
-def species_counts(area: Area, min_records: int) -> dict[int, int]:
-    """GBIF species key -> number of records in the region (at least min_records)."""
-    counts: dict[int, int] = {}
-    offset = 0
+# ---- species counts: one GBIF SQL download ---------------------------------------------
+def sql_areas(area: Area) -> tuple[str, ...]:
+    """The download's areas a region is made of (see SQL_AREA)."""
+    filters = dict(area.filters)
+    gids = tuple(v for k, v in area.filters if k == "gadmLevel1Gid")
+    if gids:  # a state or province, Jervis Bay joined to New South Wales
+        return gids
+    country = filters["country"]
+    if "decimalLongitude" in filters:
+        if (country, filters["decimalLongitude"]) != ("RU", "19,60"):
+            raise SystemExit(f"{area.name}: SQL_AREA has no such part of {country}")
+        return ("RU-EU",)
+    return ("RU", "RU-EU") if country == "RU" else (country,)
+
+
+def area_counts(rows, areas: list[Area], min_records: int) -> dict[str, dict[int, int]]:
+    """Region -> GBIF species key -> records there (at least min_records), from the
+    download's rows: (area, species key, records)."""
+    parts = {a.region: sql_areas(a) for a in areas}
+    regions_of: dict[str, list[str]] = defaultdict(list)
+    for region, areas_in_it in parts.items():
+        for part in areas_in_it:
+            regions_of[part].append(region)
+    summed: dict[str, dict[int, int]] = {region: defaultdict(int) for region in parts}
+    for part, key, n in rows:
+        for region in regions_of.get(part, ()):
+            if n >= min_records or len(parts[region]) > 1:  # a part's few may add up
+                summed[region][key] += n
+    return {
+        region: {k: n for k, n in c.items() if n >= min_records} for region, c in summed.items()
+    }
+
+
+def download_rows(path: Path):
+    """(area, species key, records) for each row of a SQL download's table."""
+    with zipfile.ZipFile(path) as archive:
+        for member in archive.namelist():
+            if member.endswith("/"):
+                continue
+            with archive.open(member) as f:
+                reader = csv.reader(
+                    io.TextIOWrapper(f, encoding="utf-8"), delimiter="\t", quoting=csv.QUOTE_NONE
+                )
+                header = [h.lower() for h in next(reader)]
+                area, key, records = (header.index(h) for h in ("area", "specieskey", "records"))
+                for row in reader:
+                    if row[area] and row[key]:
+                        yield row[area], int(row[key]), int(row[records])
+
+
+def request_download(user: str, password: str) -> str:
+    """Ask GBIF for the counts (COUNTS_SQL); returns the download's key. Asked once: a
+    failure stops the run, rather than risk asking twice."""
+    body = json.dumps({"format": "SQL_TSV_ZIP", "sendNotification": False, "sql": COUNTS_SQL})
+    login = base64.b64encode(f"{user}:{password}".encode()).decode()
+    request = urllib.request.Request(
+        f"{API}/occurrence/download/request",
+        data=body.encode(),
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+            "Authorization": f"Basic {login}",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return response.read().decode().strip()
+
+
+def wait_for_download(key: str) -> dict:
+    """GBIF's record of the download once it's ready (status, DOI, size, link)."""
+    waited = 0
     while True:
-        params = [
-            *area.filters,
-            ("occurrenceStatus", "PRESENT"),
-            *(("basisOfRecord", b) for b in COUNTED),
-            ("facet", "speciesKey"),
-            ("facetMincount", min_records),
-            ("facetLimit", PAGE),
-            ("facetOffset", offset),
-            ("limit", 0),
-        ]
-        page = get_json("occurrence/search", params)["facets"][0]["counts"]
-        counts.update((int(f["name"]), f["count"]) for f in page)
-        if len(page) < PAGE:
-            return counts
-        offset += PAGE
+        info = get_json(f"occurrence/download/{key}")
+        status = info.get("status")
+        if status == "SUCCEEDED":
+            return info
+        if status in ("FAILED", "KILLED", "CANCELLED", "FILE_ERASED"):
+            raise SystemExit(f"GBIF's download {key} didn't work: {status}")
+        if waited >= DOWNLOAD_WAIT:
+            raise SystemExit(f"GBIF's download {key} wasn't ready after {waited // 60} min")
+        if waited % 600 == 0:
+            print(f"  GBIF is making download {key}: {status} ({waited // 60} min)", flush=True)
+        time.sleep(DOWNLOAD_POLL)
+        waited += DOWNLOAD_POLL
+
+
+def fetch_download(info: dict, folder: Path) -> Path:
+    """The download's zip, fetched once into folder (downloads are public)."""
+    path = folder / f"{info['key']}.zip"
+    if not path.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        partial_path = path.with_suffix(".part")
+        request = urllib.request.Request(info["downloadLink"], headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=600) as response, partial_path.open("wb") as f:
+            shutil.copyfileobj(response, f)
+        partial_path.replace(path)
+    return path
+
+
+def counts_download(key: str | None) -> dict:
+    """The record of the counts download to use: the one given, or a new one asked for
+    with the GBIF account in GBIF_USER and GBIF_PASSWORD."""
+    if key is None:
+        user, password = os.environ.get("GBIF_USER"), os.environ.get("GBIF_PASSWORD")
+        if not user or not password:
+            raise SystemExit(
+                "Species are counted with a GBIF download: set GBIF_USER and GBIF_PASSWORD "
+                "(a GBIF account), or give --counts with an existing download's key"
+            )
+        key = request_download(user, password)
+        print(f"Asked GBIF for the counts: download {key}", flush=True)
+    return wait_for_download(key)
 
 
 # ---- the Backbone file ------------------------------------------------------------------
@@ -731,7 +862,7 @@ def chosen_areas(wanted: str | None) -> list[Area]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--backbone", type=Path, required=True, help="GBIF backbone.zip")
+    parser.add_argument("--backbone", type=Path, help="GBIF backbone.zip")
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "packs")
     parser.add_argument(
         "--regions",
@@ -743,7 +874,25 @@ def main() -> None:
         "--release",
         help="the GitHub release the packs go in (e.g. packs-2026-11): sets each pack's url",
     )
+    parser.add_argument(
+        "--counts",
+        metavar="KEY",
+        help="use this GBIF download's counts (default: ask GBIF for a new one, with the "
+        "account in GBIF_USER and GBIF_PASSWORD)",
+    )
+    parser.add_argument(
+        "--counts-only",
+        action="store_true",
+        help="just get the counts download ready and say its key and DOI",
+    )
     args = parser.parse_args()
+    download = counts_download(args.counts)
+    print(f"Counts: GBIF download {download['key']}, https://doi.org/{download['doi']}", flush=True)
+    if args.counts_only:
+        return
+    if args.backbone is None:
+        parser.error("--backbone is needed to build packs")
+    table = fetch_download(download, ROOT / "build" / "gbif-counts")
 
     backbone_sha = hashlib.sha256(args.backbone.read_bytes()).hexdigest()
     areas = chosen_areas(args.regions)
@@ -753,14 +902,10 @@ def main() -> None:
     def elapsed() -> str:
         return f"[{(time.perf_counter() - run_started) / 60:.0f} min in]"
 
-    counts: dict[Area, dict[int, int]] = {}
+    by_region = area_counts(download_rows(table), areas, args.min_records)
+    counts: dict[Area, dict[int, int]] = {area: by_region[area.region] for area in areas}
     for area in areas:
-        started = time.perf_counter()
-        counts[area] = species_counts(area, args.min_records)
-        print(
-            f"  {area.name}: {len(counts[area]):,} species ({time.perf_counter() - started:.0f} s)",
-            flush=True,
-        )
+        print(f"  {area.name}: {len(counts[area]):,} species", flush=True)
 
     wanted = set().union(*(c.keys() for c in counts.values())) if counts else set()
     languages = {lang for a in areas for lang in a.languages}
@@ -801,7 +946,7 @@ def main() -> None:
         "format": FORMAT,
         "created": today,
         "source": "GBIF",
-        "citation": CITATION.format(date=today),
+        "citation": CITATION.format(date=download["created"][:10], doi=download["doi"]),
         "backbone_sha256": backbone_sha,
         "min_records": args.min_records,
         "packs": [],
