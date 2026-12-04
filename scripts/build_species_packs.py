@@ -97,11 +97,16 @@ SQL_AREA = (
     "WHEN countrycode = 'RU' AND decimallongitude >= 19 AND decimallongitude <= 60 "
     "THEN 'RU-EU' ELSE countrycode END"
 )
+# Two differences from GBIF's search API (found 4 Dec 2026, when a download came back
+# empty): the table stores the status "present" as 'DETECTED', and its plain specieskey
+# is from Catalogue of Life. The GBIF Backbone keys, which the names come from, are
+# under gbif_classification.
+SQL_SPECIES = "occurrence.gbif_classification.specieskey"
 COUNTS_SQL = (
-    f"SELECT {SQL_AREA} AS area, specieskey, COUNT(*) AS records FROM occurrence "
-    "WHERE occurrencestatus = 'PRESENT' AND basisofrecord IN ("
+    f"SELECT {SQL_AREA} AS area, {SQL_SPECIES} AS specieskey, COUNT(*) AS records "
+    "FROM occurrence WHERE occurrencestatus = 'DETECTED' AND basisofrecord IN ("
     + ", ".join(f"'{b}'" for b in COUNTED)
-    + f") AND specieskey IS NOT NULL GROUP BY {SQL_AREA}, specieskey"
+    + f") AND {SQL_SPECIES} IS NOT NULL GROUP BY {SQL_AREA}, {SQL_SPECIES}"
 )
 DOWNLOAD_WAIT = 4 * 3600  # seconds to wait for GBIF to make the download, at most
 DOWNLOAD_POLL = 60
@@ -695,6 +700,8 @@ def wait_for_download(key: str) -> dict:
         info = get_json(f"occurrence/download/{key}")
         status = info.get("status")
         if status == "SUCCEEDED":
+            if not info.get("totalRecords"):
+                raise SystemExit(f"GBIF's download {key} has no rows: is COUNTS_SQL right?")
             return info
         if status in ("FAILED", "KILLED", "CANCELLED", "FILE_ERASED"):
             raise SystemExit(f"GBIF's download {key} didn't work: {status}")

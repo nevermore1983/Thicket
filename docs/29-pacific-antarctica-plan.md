@@ -38,6 +38,10 @@ While counting species for this plan (4 Dec), GBIF's answers changed shape.
 - **The shrink check:** the packs run fails if any pack has fewer than 80% of the species of its published version. A new region has nothing to compare with, so it's skipped. A change like GBIF's can then never slip through quietly.
 - **GBIF asking us to slow down** ("429 Too Many Requests", seen during step 1) is now waited out, not counted as a failure.
 - **How long:** unknown until the first download. Step 1 measures it.
+- **First try (4 Dec):** download [0001916-261203113834103](https://doi.org/10.15468/dl.pnrqg7) took 76 minutes but had no rows. The SQL table differs from GBIF's search in two ways:
+  - It stores the status "present" as `DETECTED`. The search accepts `PRESENT` as another name for it; the table doesn't.
+  - Its plain `specieskey` is from Catalogue of Life. The GBIF Backbone keys, which the names come from, are `occurrence.gbif_classification.specieskey`.
+  - Both are fixed, and GBIF's validator accepts the new query. The builder now stops if a download has no rows.
 
 ## 2. What you get
 

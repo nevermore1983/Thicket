@@ -550,10 +550,21 @@ def test_the_download_is_waited_for_until_gbif_has_made_it(monkeypatch):
     monkeypatch.setattr(
         b,
         "get_json",
-        lambda path, params=None: {"key": path.split("/")[-1], "status": next(answers)},
+        lambda path, params=None: {
+            "key": path.split("/")[-1],
+            "status": next(answers),
+            "totalRecords": 3_500_000,
+        },
     )
     monkeypatch.setattr(b.time, "sleep", lambda s: None)
     assert b.wait_for_download("0001234")["status"] == "SUCCEEDED"
+
+    # an empty table means the query matched nothing (as 'PRESENT' did): never build from it
+    monkeypatch.setattr(
+        b, "get_json", lambda path, params=None: {"status": "SUCCEEDED", "totalRecords": 0}
+    )
+    with pytest.raises(SystemExit, match="no rows"):
+        b.wait_for_download("0001234")
 
     monkeypatch.setattr(b, "get_json", lambda path, params=None: {"status": "FAILED"})
     with pytest.raises(SystemExit, match="didn't work"):
