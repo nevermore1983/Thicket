@@ -215,6 +215,13 @@ GBIF has no names in Tok Pisin (Papua New Guinea), Palauan, Gilbertese (Kiribati
      - The release text names the Pacific and Antarctica.
      - The 33 places hold 144,879 species in all.
      - **The run:** the tag `packs-2026-12`. It asks GBIF for a new download (about an hour), then builds, checks and publishes 318 packs.
+   - **Done (4 Dec):**
+     - The run took 2 hours, passed every check, and published 318 packs. The new download's DOI is 10.15468/dl.wzcqqa.
+     - `manifest-3.json` lists all 318 packs, all from `packs-2026-12`, with all 33 new places. Only "uk" has no pack, because it's a heading.
+     - `manifest-2.json` lists the 97 packs Thicket 1.6.0 knows, and `manifest.json` the 51 US packs. Neither lists a new place.
+     - The new places run from Nauru (205 species) to Papua New Guinea (22,953).
+     - **Checked here:** I downloaded 8 published packs (Nauru, Antarctica, Papua New Guinea, the Isle of Man, Greenland, China, Brazil and California). Each matched its SHA-256 and installed with the app's code, Brazil's 88,429 species in 16 s.
+     - The big packs kept their sizes from step 1: China has 60,162 species, Brazil 88,429 and California 35,194.
 4. **Release Thicket 1.12.0.** The changelog, README, website and help, and the version. I'll ask before pushing.
 
 As before, you approve the end of each step.
