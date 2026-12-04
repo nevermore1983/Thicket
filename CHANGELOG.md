@@ -2,6 +2,15 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.12.1
+
+Fixes from a review of the code added since 1.5.1 (`docs/30-code-audit-4.md`):
+
+- **Typing your region's name chooses it.** On the welcome screen and in **Add a region…**, when your search finds just one region, it's chosen, so typing "Kenya" and pressing Enter goes on with Kenya. Before, the welcome said "Choose your region first" until you also clicked it. Pressing Down moves from the search into the list.
+- **The welcome no longer says another region is chosen** (as Windows suggested) after you go back to United Kingdom, or pick a different region yourself.
+- **Add a region** shows its messages in the usual colour again after a download fails.
+- **Qt 6.12.1:** a bug-fix update of the library Thicket's windows and map are built on.
+
 ## 1.12.0
 
 **Species packs for the Pacific islands and Antarctica.** 33 more regions in **Add a region…** and on the welcome screen:

@@ -18,6 +18,7 @@ import argparse
 import re
 import sys
 import tempfile
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -137,6 +138,38 @@ def main() -> int:
                 app.processEvents()
             findings[name] += audit_screen(name, dialog, app)
             dialog.reject()
+        # The region screens (docs/30-code-audit-4.md, B4), with a made-up list of packs:
+        # the audit never goes online
+        from wildlife.services.species_packs import Pack
+        from wildlife.ui.dialogs import FirstRunDialog
+        from wildlife.ui.regions import AddPackDialog
+
+        made_up = [
+            Pack(code, name, 1000, 1_000_000, "0" * 64, f"https://example.invalid/{code}", "x")
+            for code, name in (("fr", "France"), ("ke", "Kenya"), ("us-ca", "California"))
+        ]
+        ctx.species_packs.offered = lambda refresh=False: made_up
+
+        def settled(until) -> None:
+            for _ in range(200):  # the list comes from a background task
+                app.processEvents()
+                if until():
+                    return
+                time.sleep(0.01)
+
+        add = AddPackDialog(ctx, window)
+        add.show()
+        settled(lambda: add.list.count() == 6)
+        findings["window: add a region"] += audit_screen("add a region", add, app)
+        add.reject()
+        welcome = FirstRunDialog(ctx, theme)
+        welcome.pages.setCurrentIndex(welcome.region_index)  # straight there: nothing saved
+        welcome.show()
+        welcome.elsewhere.setChecked(True)
+        settled(lambda: welcome.picker.list.count() == 6)
+        findings["window: welcome, where you record"] += audit_screen("welcome", welcome, app)
+        welcome.hide()
+        welcome.deleteLater()
         for key in (
             "dashboard",
             "sightings",

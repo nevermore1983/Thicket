@@ -31,7 +31,7 @@ MANIFEST_URL = (
     "https://github.com/nevermore1983/Thicket/releases/download/species-packs/manifest-3.json"
 )
 FORMAT = 1  # the newest manifest format this version understands
-MAX_PACK = 30 * 1024 * 1024  # the biggest state's pack is ~2 MB
+MAX_PACK = 30 * 1024 * 1024  # the biggest pack, Brazil's, is ~5 MB (Dec 2026)
 Progress = Callable[[str, float], None]
 
 

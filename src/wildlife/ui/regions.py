@@ -13,7 +13,7 @@ if anything goes wrong. Used from Settings › Region and the first-run welcome.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -91,6 +91,7 @@ class RegionPicker(QWidget):
         self.filter.setAccessibleName("Find a region")
         self.filter.setClearButtonEnabled(True)
         self.filter.textChanged.connect(self._filter)
+        self.filter.installEventFilter(self)  # Down goes into the list
         v.addWidget(self.filter)
         self.list = QListWidget()
         self.list.setAccessibleName("Regions")
@@ -157,10 +158,32 @@ class RegionPicker(QWidget):
         item = self.list.currentItem()
         return item.data(Qt.ItemDataRole.UserRole) if item and not item.isHidden() else None
 
+    def eventFilter(self, watched, event) -> bool:
+        """Down in the search box goes into the list: to the region chosen, else the first
+        one showing (docs/30-code-audit-4.md, B2)."""
+        if (
+            watched is self.filter
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Down
+            and (regions := self._shown())
+        ):
+            if self.chosen() is None:
+                self.list.setCurrentItem(regions[0])
+            self.list.setFocus()
+            return True
+        return super().eventFilter(watched, event)
+
+    def _shown(self) -> list[QListWidgetItem]:
+        """The regions showing (not the headings)."""
+        items = (self.list.item(i) for i in range(self.list.count()))
+        return [i for i in items if i.data(Qt.ItemDataRole.UserRole) and not i.isHidden()]
+
     def _filter(self, text: str) -> None:
         """Show the regions the text finds, under their headings (docs/27: accents and
-        "St" don't matter, and other names like "Ivory Coast" work too)."""
-        heading, shown, found = None, False, 0
+        "St" don't matter, and other names like "Ivory Coast" work too). When it finds
+        just one, that one is chosen: typing "Kenya" and pressing Enter goes on with Kenya
+        (docs/30-code-audit-4.md, A1)."""
+        heading, shown = None, False
         for i in range(self.list.count()):
             item = self.list.item(i)
             pack = item.data(Qt.ItemDataRole.UserRole)
@@ -172,11 +195,13 @@ class RegionPicker(QWidget):
             hide = not region_matches(text, pack.region, pack.name)
             item.setHidden(hide)
             shown = shown or not hide
-            found += not hide
         if heading is not None:
             heading.setHidden(not shown)
+        found = self._shown()
+        if text.strip() and len(found) == 1:
+            self.list.setCurrentItem(found[0])
         if self.list.count():  # nothing to say before the list is in
-            self.noted.emit(_note(text, found, self._where_uk_is))
+            self.noted.emit(_note(text, len(found), self._where_uk_is))
         self.changed.emit()
 
 
@@ -236,18 +261,25 @@ class AddPackDialog(QDialog):
 
     def _show(self, packs: list[Pack]) -> None:
         self._ready = f"{plural(len(packs), 'region')}. Choose one, then Download and add."
-        self.status.setText(self._ready)
+        self._say(self._ready)
         installed = {p["region"]: p["version"] for p in self.ctx.catalogue.packs()}
         self.picker.set_packs(packs, installed)
 
     def _noted(self, note: str) -> None:
         if not self._busy:  # while installing, the line shows the progress
-            self.status.setText(note or self._ready)
+            self._say(note or self._ready)
 
     def _failed(self, exc: BaseException) -> None:
-        self.status.setText(problem_text(exc))
-        self.status.setProperty("role", "error")
-        self.status.style().polish(self.status)
+        self._say(problem_text(exc), error=True)
+
+    def _say(self, text: str, error: bool = False) -> None:
+        """The status line, in the error colour only for a problem: what comes after one
+        is ordinary again (docs/30-code-audit-4.md, A3)."""
+        self.status.setText(text)
+        role = "error" if error else "muted"
+        if self.status.property("role") != role:
+            self.status.setProperty("role", role)
+            self.status.style().polish(self.status)
 
     def _chosen(self) -> Pack | None:
         return self.picker.chosen()
@@ -266,7 +298,7 @@ class AddPackDialog(QDialog):
 
         def progress(step: str, fraction: float) -> None:
             self.progress.setValue(int(fraction * 100))
-            self.status.setText(step + "…")
+            self._say(step + "…")
 
         def done(count: int) -> None:
             self._busy = False

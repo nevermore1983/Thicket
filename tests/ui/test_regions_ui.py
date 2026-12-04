@@ -399,8 +399,8 @@ def test_windows_country_is_suggested_but_the_uk_stays_chosen(ctx, monkeypatch, 
         "Kenya is chosen, as Windows is set to it. Type to find another region."
     )
     dialog.picker.filter.setText("cos")  # typing: the suggestion's note goes
-    assert dialog.state_note.text() == "" and dialog.chosen_pack() is None
-    _pick(dialog, "costa")
+    assert dialog.state_note.text() == ""
+    assert dialog.chosen_pack().region == "cr"  # the only region it finds is chosen
     _installs(dialog, qtbot, "Costa Rica", "cr")
 
 
@@ -430,3 +430,103 @@ def test_typing_the_uk_says_where_it_is(ctx, monkeypatch, qtbot):
     assert dialog.state_note.text() == (
         "The UK's species list is built in: it's the first choice above."
     )
+
+
+# ---- code audit 4 (docs/30-code-audit-4.md) -----------------------------------------
+def test_typing_a_regions_name_and_pressing_enter_goes_on_with_it(ctx, monkeypatch, qtbot):
+    """A1: the welcome used to say "Choose your region first: type its name…" after you
+    had typed it, as nothing was chosen until you also clicked it."""
+    serve_packs(ctx, [("ke", "Kenya", FRANCE_PACK), ("cr", "Costa Rica", FRANCE_PACK)])
+    dialog = _welcome(ctx, monkeypatch, qtbot)
+    dialog.show()
+    _somewhere_else(dialog, qtbot, 4)
+    qtbot.keyClicks(dialog.picker.filter, "Kenya")
+    assert dialog.chosen_pack().region == "ke"
+    qtbot.keyClick(dialog.picker.filter, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: dialog.next_btn.isEnabled(), timeout=15_000)
+    assert "Kenya" in dialog.progress_text.text() and ctx.catalogue.region() == "ke"
+
+
+def test_a_search_that_finds_several_regions_chooses_none(ctx, monkeypatch, qtbot):
+    serve_packs(ctx, [("ke", "Kenya", FRANCE_PACK), ("cr", "Costa Rica", FRANCE_PACK)])
+    dialog = _welcome(ctx, monkeypatch, qtbot)
+    _somewhere_else(dialog, qtbot, 4)
+    dialog.picker.filter.setText("a")  # both
+    assert dialog.chosen_pack() is None
+    dialog.picker.filter.setText("")  # every region: nothing is chosen for you either
+    assert dialog.chosen_pack() is None
+
+
+def test_add_a_region_adds_the_region_typed_when_enter_is_pressed(window, qtbot):
+    serve_france_and_california(window.ctx)
+    dialog = AddPackDialog(window.ctx, window)
+    dialog.show()
+    qtbot.waitUntil(lambda: dialog.list.count() == 4, timeout=10_000)
+    qtbot.keyClicks(dialog.filter, "franc")
+    assert dialog.add_btn.isEnabled()
+    qtbot.keyClick(dialog.filter, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: dialog.installed_region == "fr", timeout=10_000)
+
+
+def test_down_goes_from_the_search_into_the_list(ctx, monkeypatch, qtbot):
+    """B2: Down in the search box moves to the first region showing; Enter then goes on."""
+    serve_packs(ctx, [("ke", "Kenya", FRANCE_PACK), ("cr", "Costa Rica", FRANCE_PACK)])
+    dialog = _welcome(ctx, monkeypatch, qtbot)
+    dialog.show()
+    _somewhere_else(dialog, qtbot, 4)
+    dialog.picker.filter.setFocus()
+    qtbot.keyClick(dialog.picker.filter, Qt.Key.Key_Down)
+    assert dialog.chosen_pack().region == "cr"  # Latin America comes before Africa
+    assert QApplication.focusWidget() is dialog.picker.list
+    qtbot.keyClick(dialog.picker.list, Qt.Key.Key_Down)  # the heading "Africa" is skipped
+    assert dialog.chosen_pack().region == "ke"
+    qtbot.keyClick(dialog.picker.list, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: dialog.next_btn.isEnabled(), timeout=15_000)
+    assert ctx.catalogue.region() == "ke"
+
+
+def test_going_back_to_the_uk_takes_the_note_about_another_region_away(ctx, monkeypatch, qtbot):
+    """A2: with Windows set to Kenya, choosing the UK again left "Kenya is chosen…"."""
+    serve_packs(ctx, [("ke", "Kenya", FRANCE_PACK), ("cr", "Costa Rica", FRANCE_PACK)])
+    dialog = _welcome(ctx, monkeypatch, qtbot, country="KE")
+    _somewhere_else(dialog, qtbot, 4)
+    assert dialog.state_note.text().startswith("Kenya is chosen")
+    dialog.in_uk.setChecked(True)
+    assert dialog.state_note.text() == "" and dialog.chosen_pack() is None
+    dialog.elsewhere.setChecked(True)  # and back: Kenya is still the one chosen
+    assert dialog.state_note.text().startswith("Kenya is chosen")
+    dialog.picker.list.setCurrentRow(1)  # Costa Rica, chosen by hand: no longer true
+    assert dialog.chosen_pack().region == "cr" and dialog.state_note.text() == ""
+
+
+def test_going_back_to_the_uk_before_the_list_arrives(ctx, monkeypatch, qtbot):
+    serve_packs(ctx, [("ke", "Kenya", FRANCE_PACK)])
+    dialog = _welcome(ctx, monkeypatch, qtbot, country="KE")
+    dialog.elsewhere.setChecked(True)
+    assert dialog.state_note.text() == "Getting the list of regions…"
+    dialog.in_uk.setChecked(True)  # changed their mind at once
+    assert dialog.state_note.text() == ""
+    qtbot.waitUntil(lambda: dialog.picker.list.count() == 2, timeout=10_000)
+    assert dialog.state_note.text() == "" and dialog.chosen_pack() is None
+
+
+def test_after_a_failed_download_the_status_line_is_ordinary_again(window, qtbot, monkeypatch):
+    """A3: after a failed download, everything Add a region said next stayed red."""
+    from wildlife.services.species_packs import PackError
+
+    serve_france_and_california(window.ctx)
+
+    def fail(pack, report):
+        raise PackError("Couldn't download the France species pack.")
+
+    monkeypatch.setattr(window.ctx.species_packs, "install", fail)
+    dialog = AddPackDialog(window.ctx, window)
+    qtbot.waitUntil(lambda: dialog.list.count() == 4, timeout=10_000)
+    dialog.list.setCurrentRow(1)
+    dialog._install()
+    qtbot.waitUntil(lambda: dialog.add_btn.isEnabled(), timeout=10_000)
+    assert dialog.status.property("role") == "error"
+    dialog.filter.setText("calif")
+    assert dialog.status.text().startswith("2 regions.")
+    assert dialog.status.property("role") == "muted"
+    dialog.reject()

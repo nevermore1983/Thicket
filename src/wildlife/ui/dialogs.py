@@ -53,6 +53,9 @@ class FirstRunDialog(QDialog):
         super().__init__()
         self.ctx, self.theme, self.country = ctx, theme, country
         self._suggestion = ""  # what the region page says about Windows' country
+        self._suggested = None  # the pack that suggestion chose, if it chose one
+        self._picker_note = ""  # what the region search last said
+        self._loading = False  # the list of regions is on its way
         self.setWindowTitle("Welcome to Thicket" if not updating else "Updating the species list")
         self.setMinimumWidth(520)
         self.setModal(True)
@@ -219,12 +222,8 @@ class FirstRunDialog(QDialog):
         self.picker = RegionPicker("it's the first choice above")
         self.picker.list.setMinimumHeight(220)
         self.picker.hide()  # shown under its choice once chosen
-        # the search's note; else, until you type, what Windows' country suggested
-        self.picker.noted.connect(
-            lambda note: self.state_note.setText(
-                note or ("" if self.picker.filter.text() else self._suggestion)
-            )
-        )
+        self.picker.noted.connect(self._picker_noted)
+        self.picker.changed.connect(self._update_note)  # a region chosen by hand
         self.picker.activated.connect(self._next)  # a double-click goes on, as Continue does
         layout.addWidget(self.picker, 1)
         self.elsewhere.toggled.connect(self._show_picker)
@@ -239,20 +238,43 @@ class FirstRunDialog(QDialog):
         if chosen:
             self.picker.filter.setFocus()
             self._ask_for_states()  # only now: choosing the UK never goes online
+        self._update_note()
+
+    def _picker_noted(self, note: str) -> None:
+        self._picker_note = note
+        self._update_note()
+
+    def _update_note(self) -> None:
+        """The line under the choices, about "Somewhere else" only, so it never contradicts
+        the UK being chosen (docs/30-code-audit-4.md, A2): the list on its way, what the
+        search found, or, until you type or choose another region, Windows' suggestion."""
+        if not self.elsewhere.isChecked():
+            text = ""
+        elif self._loading:
+            text = "Getting the list of regions…"
+        elif self._picker_note or self.picker.filter.text():
+            text = self._picker_note
+        elif self._suggested is not None and self.picker.chosen() != self._suggested:
+            text = ""  # you chose another region from the list
+        else:
+            text = self._suggestion
+        self.state_note.setText(text)
 
     def _ask_for_states(self) -> None:
         """Fetch the regions offered, once, when you first choose somewhere else."""
         if self._states_asked:
             return
         self._states_asked = True
-        self.state_note.setText("Getting the list of regions…")
+        self._loading = True
 
         def show(packs) -> None:
-            self.state_note.setText("")
+            self._loading = False
             self.picker.set_packs(packs)
             self._suggest()
+            self._update_note()
 
         def failed(exc: BaseException) -> None:
+            self._loading = False
             self.in_uk.setChecked(True)  # nothing to choose from: back to the UK list
             self.elsewhere.setEnabled(False)
             self.state_note.setText(
@@ -267,14 +289,14 @@ class FirstRunDialog(QDialog):
         regions = regions_of_country(self.country)
         if not regions or self.picker.filter.text():  # nothing to suggest, or already typing
             return
-        pack = self.picker.suggest(regions)
-        if pack is not None:
+        self._suggested = self.picker.suggest(regions)
+        if self._suggested is not None:
             self._suggestion = (
-                f"{pack.name} is chosen, as Windows is set to it. Type to find another region."
+                f"{self._suggested.name} is chosen, as Windows is set to it. "
+                "Type to find another region."
             )
         elif len(regions) > 1 and self.picker.list.count():
             self._suggestion = SEVERAL_PACKS.get(self.country.upper(), "")
-        self.state_note.setText(self._suggestion)
 
     def chosen_pack(self):
         """The region chosen on the region page, or None (the UK)."""
