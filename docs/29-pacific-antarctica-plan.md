@@ -223,6 +223,9 @@ GBIF has no names in Tok Pisin (Papua New Guinea), Palauan, Gilbertese (Kiribati
      - **Checked here:** I downloaded 8 published packs (Nauru, Antarctica, Papua New Guinea, the Isle of Man, Greenland, China, Brazil and California). Each matched its SHA-256 and installed with the app's code, Brazil's 88,429 species in 16 s.
      - The big packs kept their sizes from step 1: China has 60,162 species, Brazil 88,429 and California 35,194.
 4. **Release Thicket 1.12.0.** The changelog, README, website and help, and the version. I'll ask before pushing.
+   - **Ready (4 Dec):**
+     - **The changelog** covers the 33 packs, local-language search, the Isle of Man, Jersey and Guernsey, month-first dates, the other names and the new "No region called…" wording, and every pack being rebuilt (with the l-for-I names put right, and "update available" for installed packs).
+     - **The README and the website's home, features, help and privacy pages** name the Pacific islands and Antarctica. The home and features cards are now headed "The UK and the rest of the world". Help has a line on what the new packs give you.
 
 As before, you approve the end of each step.
 

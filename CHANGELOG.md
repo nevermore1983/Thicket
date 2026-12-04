@@ -2,6 +2,25 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.12.0
+
+**Species packs for the Pacific islands and Antarctica.** 33 more regions in **Add a region…** and on the welcome screen:
+
+- **Pacific Islands** (a new heading): from Papua New Guinea and Fiji to French Polynesia and the Pitcairn Islands, with Guam, Palau, Samoa, Tonga and Norfolk Island: 24 in all.
+- **Antarctica** (a new heading): Antarctica, and Heard Island and McDonald Islands.
+- **Under Europe:** Greenland, Svalbard and Jan Mayen, the Åland Islands, the Isle of Man, Jersey, Guernsey, and St Pierre and Miquelon.
+
+What you get:
+
+- **Names:** birds have the IOC names, spelt the British way, as in Asia, Africa and Latin America; eBird's names still find them.
+- **Search in local languages:** French, Swedish, Danish, Norwegian, Fijian, Samoan, Tahitian, Tongan, Marshallese, Chamorro and Manx, where GBIF has the names. "Isbjørn" finds Polar Bear in Greenland.
+- **The Isle of Man, Jersey and Guernsey:** with a pack, their own species are suggested first, as the UK's are. A species already in the UK list stays one species.
+- **Sizes:** Papua New Guinea's pack has 22,953 species and New Caledonia's 20,206; Nauru's has 205. Each installs in about 5 seconds or less.
+- **Dates:** in Guam, American Samoa, the Northern Mariana Islands and the US Minor Outlying Islands, dates like 05/03/2026 are read month first, as in the US.
+- **Other names find regions too:** "PNG", "Tahiti", "Midway" and "Channel Islands" find theirs, "Easter Island" finds Chile and "Galapagos" finds Ecuador. When nothing matches, Thicket suggests checking the spelling or trying another name for the place.
+
+**Every pack rebuilt** on 4 December from GBIF's latest records, now counted in one exact GBIF download with its own DOI, so most packs have a few more species (China's has 60,162). About 20 English names with a capital I misread as a small l ("Fiji Crested lguana") are put right. Packs you've already installed keep their old lists until you update them: **Settings › Region › Add a region…** marks them "update available".
+
 ## 1.11.0
 
 **Species packs for the Middle East and Asia.** 48 more regions in **Add a region…** and on the welcome screen, under two new headings:
