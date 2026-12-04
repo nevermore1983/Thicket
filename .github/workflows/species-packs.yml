@@ -4,7 +4,8 @@
 # Pushing a tag such as packs-2026-11 builds a species pack for every European country,
 # US state (and DC), Canadian province and territory, Australian state and territory,
 # New Zealand, and every country and territory of Latin America, the Caribbean, Africa, the
-# Middle East and Asia (docs/26-africa-plan.md, docs/28-asia-plan.md), from GBIF, checks each one installs properly with Thicket's
+# Middle East, Asia and the Pacific, and Antarctica (docs/26-africa-plan.md,
+# docs/28-asia-plan.md, docs/29-pacific-antarctica-plan.md), from GBIF, checks each one installs properly with Thicket's
 # own code, and publishes them as a release (never marked "latest", so the app's download
 # page is unchanged). Only then is Thicket pointed at them: the lists in the
 # "species-packs" release are replaced: manifest-3.json lists every pack (Thicket 1.6.1+),
@@ -32,7 +33,8 @@ jobs:
   packs:
     runs-on: ubuntu-24.04 # pinned: the 'latest' label moves to a new Ubuntu on 19 Oct 2026
     timeout-minutes: 240 # 3 hours for 177 packs before species pages were asked 4 at a time
-    # (docs/26 step 3); 1¼ hours for 237; about 1¾ hours expected for 285 (docs/28)
+    # (docs/26 step 3); 1¼ hours for 237; 1 hour 5 min for 285 (docs/28). Since docs/29:
+    # GBIF's download takes 61-76 min, then about 1 hour to build 318 packs
     env:
       TAG: ${{ github.ref_name }}
       BACKBONE_URL: https://hosted-datasets.gbif.org/datasets/backbone/current/backbone.zip
@@ -83,7 +85,7 @@ jobs:
         run: |
           gh release create "$TAG" build/packs/*.jsonl.gz build/packs/manifest-3.json build/packs/manifest-2.json build/packs/manifest.json \
             --title "Species packs ($TAG)" --latest=false \
-            --notes "Species packs for Thicket: one per European country, US state, Canadian province, Australian state, New Zealand, and country of Latin America, the Caribbean, Africa, the Middle East and Asia, from GBIF. Thicket downloads them itself (Settings › Region); there's nothing to download here by hand. $(uv run python -c 'import json; print(json.load(open("build/packs/manifest.json"))["citation"])')"
+            --notes "Species packs for Thicket: one per European country, US state, Canadian province, Australian state, New Zealand, and country of Latin America, the Caribbean, Africa, the Middle East, Asia and the Pacific, and Antarctica, from GBIF. Thicket downloads them itself (Settings › Region); there's nothing to download here by hand. $(uv run python -c 'import json; print(json.load(open("build/packs/manifest.json"))["citation"])')"
 
       - name: Point Thicket at the new packs
         env:

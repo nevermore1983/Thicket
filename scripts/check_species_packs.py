@@ -46,7 +46,8 @@ MAX_UNSORTED = 0.02  # at most 2% of a pack's species
 MIN_SPECIES = 500  # a region with fewer is suspicious (an API or boundary problem)
 # ...except the tiny countries, a town or a few square miles each, and the smallest islands
 # (Anguilla: 421 species in Nov 2026, Bahrain 490; Sint Maarten 711, Djibouti 720 and Qatar
-# 682 get some headroom)
+# 682 get some headroom; Dec 2026, docs/29: Nauru 206, Tokelau 324, the Pitcairn Islands
+# 471, Tuvalu 568 and Heard Island 582)
 TINY = {
     "va": 20,
     "mc": 50,
@@ -59,6 +60,11 @@ TINY = {
     "dj": 400,
     "bh": 300,
     "qa": 400,
+    "nr": 100,
+    "tk": 200,
+    "pn": 300,
+    "tv": 400,
+    "hm": 400,
 }
 SHRINK_LIMIT = 0.8  # a pack with under 80% of its published species is suspicious
 

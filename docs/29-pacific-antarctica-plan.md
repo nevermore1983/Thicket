@@ -210,6 +210,11 @@ GBIF has no names in Tok Pisin (Papua New Guinea), Palauan, Gilbertese (Kiribati
        - Fiji's view was widened to show Vanua Levu too, and Tuvalu's to show the whole atoll.
      - **Found and fixed:** 20 of GBIF's English names have a capital I scanned as a small l, as in "Fiji Crested lguana" and "Round lsland Day Gecko". The builder now puts them right.
 3. **Publish the packs.** The lower floors, the release text, and the packs run. I'll ask before pushing.
+   - **Ready (4 Dec):**
+     - The floors went into `check_species_packs.py`, counted from download 0002116: Nauru 206 species (floor 100), Tokelau 324 (200), the Pitcairn Islands 471 (300), Tuvalu 568 (400) and Heard Island 582 (400). Every other new place has over 1,000.
+     - The release text names the Pacific and Antarctica.
+     - The 33 places hold 144,879 species in all.
+     - **The run:** the tag `packs-2026-12`. It asks GBIF for a new download (about an hour), then builds, checks and publishes 318 packs.
 4. **Release Thicket 1.12.0.** The changelog, README, website and help, and the version. I'll ask before pushing.
 
 As before, you approve the end of each step.
