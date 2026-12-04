@@ -1,14 +1,15 @@
 """Build species packs from GBIF: one per European country, US state, Canadian province or
 territory, Australian state or territory, and country or territory of Latin America, the
-Caribbean, Africa, the Middle East and Asia, and one for New Zealand
-(docs/16-regions-plan.md, docs/23-europe-packs-plan.md, docs/24-canada-australia-nz-plan.md,
-docs/25-latin-america-caribbean-plan.md, docs/26-africa-plan.md, docs/28-asia-plan.md).
+Caribbean, Africa, the Middle East, Asia and the Pacific, one for Antarctica, one for Heard
+Island and one for New Zealand (docs/16-regions-plan.md, docs/23-europe-packs-plan.md,
+docs/24-canada-australia-nz-plan.md, docs/25-latin-america-caribbean-plan.md,
+docs/26-africa-plan.md, docs/28-asia-plan.md, docs/29-pacific-antarctica-plan.md).
 
     uv run python scripts/build_species_packs.py --backbone local_data/gbif/backbone.zip
     uv run python scripts/build_species_packs.py --backbone ... --regions fr,es,ie,us-oh
 
 For each region:
-1. GBIF's occurrence API lists every species recorded there (a US state, Canadian
+1. One GBIF SQL download counts every species recorded there (a US state, Canadian
    province or Australian state by GADM's boundaries, a country by GBIF's country code) with its number of records; species
    with fewer than --min-records (5) are left out (mostly misidentifications and garden
    escapes). Zoo animals, garden plants (living specimens) and fossils don't count.
@@ -17,12 +18,13 @@ For each region:
    for the US and Canada as North American birders and naturalists use them; for
    Europe the UK list's name first (Thicket is in British English), then names used in
    Britain or Ireland; for Australia and New Zealand, IOC bird names and their own; for
-   Latin America, the Caribbean, Africa, the Middle East and Asia, IOC bird names spelt
-   the British way.
+   Latin America, the Caribbean, Africa, the Middle East, Asia, the Pacific and
+   Antarctica, IOC bird names spelt the British way.
    Packs also carry names in the region's other languages ("ln"), for search: French in
    Europe, Québec and New Brunswick, Māori in New Zealand, Spanish and Portuguese in
    Latin America, Arabic, Swahili, Afrikaans and more in Africa, Chinese, Japanese,
-   Hebrew, Malay and more in Asia and the Middle East...
+   Hebrew, Malay and more in Asia and the Middle East, Fijian, Samoan, Tahitian and more
+   in the Pacific...
 Output (in --out, default build/packs): fr.jsonl.gz, us-ca.jsonl.gz ... in the same
 record format as the UK list (so Thicket installs them with the same code), and lists
 of them with each pack's species count, size and SHA-256, which Thicket checks before
@@ -61,6 +63,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from wildlife.data.repositories.taxa import binomial_of, same_species_word  # noqa: E402
 from wildlife.domain.regions import (  # noqa: E402  (one list of regions, shared with the app)
     AFRICA,
+    ANTARCTICA,
     ASIA,
     AU_STATE_CODES,
     AUSTRALIA,
@@ -70,6 +73,7 @@ from wildlife.domain.regions import (  # noqa: E402  (one list of regions, share
     MIDDLE_EAST,
     NEW_ZEALAND,
     NZ,
+    PACIFIC,
     POSTAL_CODES,
     PROVINCE_CODES,
     REGIONS,
@@ -268,16 +272,26 @@ STYLES = {
     AFRICA: AFRICA_NAMES,
     MIDDLE_EAST: ASIA_NAMES,
     ASIA: ASIA_NAMES,
+    PACIFIC: ASIA_NAMES,  # the IOC names too (docs/29)
+    ANTARCTICA: ASIA_NAMES,
 }
+
+
+# A capital I scanned as a small l ("Fiji Crested lguana", "Round lsland Day Gecko"): no
+# English word starts with a small l and then one of these letters (docs/29 step 2)
+MISREAD_I = re.compile(r"(?<!\w)l(?=[bcdfghjkmnpqrstvwxz])")
 
 
 def tidy(name: str) -> str | None:
     """A usable common name, or None: no lists or combinations ("House/Italian Sparrow",
-    "Fox, Red Fox", "Northern Cardinal (Common)"), and all-lowercase names capitalised."""
+    "Fox, Red Fox", "Northern Cardinal (Common)"), all-lowercase names capitalised, and a
+    capital I that was scanned as a small l put right."""
     name = " ".join(name.split())
     if not name or any(ch in name for ch in "/(),;[]") or len(name) > 60:
         return None
-    if name == name.lower():
+    all_lowercase = name == name.lower()
+    name = MISREAD_I.sub("I", name)
+    if all_lowercase:
         name = " ".join(w[:1].upper() + w[1:] for w in name.split(" "))
     return name
 
@@ -562,7 +576,9 @@ SPECIAL_FILTERS = {
     "ru-eu": (("country", "RU"), ("decimalLongitude", "19,60")),
 }
 # European packs Thicket 1.6.0 doesn't know (it reads manifest-2.json: see in_1_6_0)
-AFTER_1_6_0 = {"ru", "ru-eu", "tr", "ge", "am", "az"}
+AFTER_1_6_0 = {"ru", "ru-eu", "tr", "ge", "am", "az"} | {  # 1.12.0 (docs/29)
+    "gl", "sj", "ax", "im", "je", "gg", "pm"
+}  # fmt: skip
 
 
 def in_1_6_0(region: str) -> bool:
@@ -610,6 +626,14 @@ def asian_countries() -> list[Area]:
     return countries(ASIA)
 
 
+def pacific_islands() -> list[Area]:
+    return countries(PACIFIC)
+
+
+def antarctica() -> list[Area]:
+    return countries(ANTARCTICA)
+
+
 # Each group's name for --regions, its group in domain/regions.py, and its areas
 SOURCES_OF_AREAS = (
     ("us", US, us_states),
@@ -621,6 +645,8 @@ SOURCES_OF_AREAS = (
     ("africa", AFRICA, african_countries),
     ("middle-east", MIDDLE_EAST, middle_eastern_countries),
     ("asia", ASIA, asian_countries),
+    ("pacific", PACIFIC, pacific_islands),
+    ("antarctica", ANTARCTICA, antarctica),
 )
 
 
@@ -843,7 +869,8 @@ def write_pack(path: Path, records: list[dict]) -> tuple[int, str]:
 def chosen_areas(wanted: str | None) -> list[Area]:
     """Every region, or those asked for: region codes ('fr,ca-on,nz') or whole groups
     ('europe', 'us', 'canada', 'australia', 'nz', 'latin-america', 'africa',
-    'middle-east', 'asia'). Only the groups needed are asked GBIF for their areas."""
+    'middle-east', 'asia', 'pacific', 'antarctica'). Only the groups needed are asked GBIF
+    for their areas."""
     if not wanted:
         return [a for _, _, areas in SOURCES_OF_AREAS for a in areas()]
     asked = {w.strip().lower() for w in wanted.split(",") if w.strip()}
@@ -874,7 +901,7 @@ def main() -> None:
     parser.add_argument(
         "--regions",
         help="only these: region codes (fr,ca-on,nz) or europe, us, canada, australia, nz, "
-        "latin-america, africa, middle-east, asia (default: all)",
+        "latin-america, africa, middle-east, asia, pacific, antarctica (default: all)",
     )
     parser.add_argument("--min-records", type=int, default=5)
     parser.add_argument(

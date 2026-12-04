@@ -8,7 +8,8 @@ docs/23-europe-packs-plan.md for Europe).
 America and the Caribbean, by their international code too ('br', 'cr', 'pr', ...;
 docs/25-latin-america-caribbean-plan.md), and Africa's, the same way ('za', 'ke', 're',
 ...; docs/26-africa-plan.md), and the Middle East's and Asia's ('il', 'cn', 'jp', ...;
-docs/28-asia-plan.md). Each has where the map opens when
+docs/28-asia-plan.md), and the Pacific Islands' and Antarctica's ('fj', 'pg', 'aq', ...;
+docs/29-pacific-antarctica-plan.md). Each has where the map opens when
 there's nothing else to go on (an approximate centre and a zoom that shows most of it).
 The species pack builder uses the same lists (scripts/build_species_packs.py).
 
@@ -28,11 +29,25 @@ CANADA, AUSTRALIA, NEW_ZEALAND = "Canada", "Australia", "New Zealand"
 LATIN_AMERICA = "Latin America and the Caribbean"
 AFRICA = "Africa"
 MIDDLE_EAST, ASIA = "Middle East", "Asia"
+PACIFIC, ANTARCTICA = "Pacific Islands", "Antarctica"
 # How the region lists are arranged (a region this version doesn't know comes last)
-GROUPS = (EUROPE, US, CANADA, AUSTRALIA, NEW_ZEALAND, LATIN_AMERICA, AFRICA, MIDDLE_EAST, ASIA)
+GROUPS = (
+    EUROPE,
+    US,
+    CANADA,
+    AUSTRALIA,
+    NEW_ZEALAND,
+    LATIN_AMERICA,
+    AFRICA,
+    MIDDLE_EAST,
+    ASIA,
+    PACIFIC,
+    ANTARCTICA,
+)
 # Outside the US group but writing dates the US way: Puerto Rico, the US Virgin Islands,
-# and the Philippines (docs/28)
-MONTH_FIRST_TOO = frozenset({"pr", "vi", "ph"})
+# the Philippines (docs/28), and Guam, American Samoa, the Northern Mariana Islands and
+# the US Minor Outlying Islands (docs/29)
+MONTH_FIRST_TOO = frozenset({"pr", "vi", "ph", "gu", "as", "mp", "um"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +68,9 @@ class Region:
     def month_first(self) -> bool:
         """Dates written with numbers put the month first (US: 3/5 is 5 March; Canada
         uses both, and month first is the more common; Puerto Rico, the US Virgin
-        Islands and the Philippines do too). The UK, the rest of Europe, Australia, New
-        Zealand, Latin America, Africa and the Middle East put the day first; East Asia
+        Islands, the Philippines and the US's Pacific territories do too). The UK, the
+        rest of Europe, Australia, New Zealand, Latin America, Africa, the Middle East,
+        the rest of the Pacific and Antarctica put the day first; East Asia
         writes the year first, which is read the same either way."""
         return self.group in (US, CANADA) or self.code in MONTH_FIRST_TOO
 
@@ -94,9 +110,13 @@ _STATES = (
 )  # fmt: skip
 
 # name, country code (as GBIF uses it; RU-EU is Russia west of the Urals), centre (lat,
-# lon), zoom, languages. Russia, Turkey and the Caucasus came in version 1.6.1.
+# lon), zoom, languages. Russia, Turkey and the Caucasus came in version 1.6.1; Greenland,
+# Svalbard and Jan Mayen, Åland, the Isle of Man, Jersey, Guernsey and St Pierre and
+# Miquelon in 1.12.0 (docs/29). Greenland and St Pierre and Miquelon are Danish and
+# French, as the Faroes are; Svalbard's map opens on Svalbard, not Jan Mayen.
 _COUNTRIES = (
     ("Albania", "AL", 41.15, 20.17, 7.0, ("sq",)),
+    ("Åland Islands", "AX", 60.2, 20.0, 8.6, ("sv",)),
     ("Andorra", "AD", 42.55, 1.58, 10.5, ("ca",)),
     ("Armenia", "AM", 40.2, 45.0, 7.6, ("hy",)),
     ("Austria", "AT", 47.6, 14.1, 6.6, ("de",)),
@@ -118,10 +138,14 @@ _COUNTRIES = (
     ("Germany", "DE", 51.2, 10.4, 5.5, ("de",)),
     ("Gibraltar", "GI", 36.14, -5.35, 12.5, ()),
     ("Greece", "GR", 39.0, 22.9, 5.9, ("el",)),
+    ("Greenland", "GL", 72.0, -40.0, 3.2, ("da", "kl")),
+    ("Guernsey", "GG", 49.46, -2.58, 10.4, ()),  # with Alderney and Sark
     ("Hungary", "HU", 47.2, 19.4, 6.7, ("hu",)),
     ("Iceland", "IS", 64.9, -18.6, 5.8, ("is",)),
     ("Ireland", "IE", 53.4, -8.0, 6.3, ("ga",)),
+    ("Isle of Man", "IM", 54.23, -4.53, 9.6, ("gv",)),
     ("Italy", "IT", 42.5, 12.6, 5.2, ("it",)),
+    ("Jersey", "JE", 49.21, -2.13, 11.2, ()),
     ("Kosovo", "XK", 42.6, 20.9, 8.0, ("sq", "sr")),
     ("Latvia", "LV", 56.9, 24.6, 6.7, ("lv",)),
     ("Liechtenstein", "LI", 47.15, 9.55, 10.5, ("de",)),
@@ -138,11 +162,13 @@ _COUNTRIES = (
     ("Portugal", "PT", 39.6, -8.0, 6.2, ("pt",)),
     ("Romania", "RO", 45.9, 25.0, 6.0, ("ro",)),
     ("Russia (all)", "RU", 62.0, 95.0, 3.0, ("ru",)),
+    ("Saint Pierre and Miquelon", "PM", 46.95, -56.3, 9.6, ("fr",)),
     ("San Marino", "SM", 43.94, 12.46, 11.5, ("it",)),
     ("Serbia", "RS", 44.0, 20.9, 6.7, ("sr",)),
     ("Slovakia", "SK", 48.7, 19.7, 7.0, ("sk",)),
     ("Slovenia", "SI", 46.1, 14.9, 7.8, ("sl",)),
     ("Spain", "ES", 40.2, -3.6, 5.4, ("es", "ca", "eu", "gl")),
+    ("Svalbard and Jan Mayen", "SJ", 78.5, 17.0, 4.8, ("no", "nb", "nn")),
     ("Sweden", "SE", 62.5, 16.5, 4.4, ("sv",)),
     ("Switzerland", "CH", 46.8, 8.2, 7.2, ("de", "fr", "it")),
     ("Turkey", "TR", 39.0, 35.2, 5.6, ("tr",)),
@@ -359,6 +385,45 @@ _ASIA = (
     ("Uzbekistan", "UZ", 41.4, 64.6, 5.2, ("ru", "uz")),
     ("Vietnam", "VN", 16.0, 106.0, 5.0, ("vi",)),
 )
+# The Pacific Islands and Antarctica (docs/29): the same. Maps of scattered islands open
+# on the main one, as in Africa: Micronesia on Pohnpei, the Marshall Islands on Majuro,
+# Kiribati on Tarawa, the Cook Islands on Rarotonga, French Polynesia on Tahiti, the
+# Pitcairn Islands on Pitcairn and the US Minor Outlying Islands on Midway. Fiji, Tuvalu,
+# Kiribati, Wallis and Futuna and Tonga are near the 180° meridian: each centre is on its
+# islands' side of it. Hawaii is a US state, Easter Island is in Chile's pack and the
+# Galápagos in Ecuador's.
+_PACIFIC = (
+    ("American Samoa", "AS", -14.3, -170.7, 10.4, ("sm",)),
+    ("Cook Islands", "CK", -21.23, -159.78, 11.0, ()),
+    ("Fiji", "FJ", -17.3, 178.6, 6.8, ("fj",)),
+    ("French Polynesia", "PF", -17.65, -149.45, 9.0, ("fr", "ty")),
+    ("Guam", "GU", 13.45, 144.78, 10.2, ("ch",)),
+    ("Kiribati", "KI", 1.42, 173.0, 10.4, ()),
+    ("Marshall Islands", "MH", 7.1, 171.25, 10.4, ("mh",)),
+    ("Micronesia", "FM", 6.88, 158.22, 10.0, ()),
+    ("Nauru", "NR", -0.53, 166.93, 12.4, ()),
+    ("New Caledonia", "NC", -21.3, 165.5, 7.0, ("fr",)),
+    ("Niue", "NU", -19.05, -169.87, 10.8, ()),
+    ("Norfolk Island", "NF", -29.03, 167.95, 11.4, ()),
+    ("Northern Mariana Islands", "MP", 14.9, 145.6, 8.6, ("ch",)),
+    ("Palau", "PW", 7.5, 134.55, 9.4, ()),
+    ("Papua New Guinea", "PG", -6.5, 147.0, 5.2, ()),
+    ("Pitcairn Islands", "PN", -25.07, -130.1, 12.0, ()),
+    ("Samoa", "WS", -13.75, -172.1, 8.8, ("sm",)),
+    ("Solomon Islands", "SB", -9.4, 160.0, 6.2, ()),
+    ("Tokelau", "TK", -9.2, -171.85, 9.4, ()),
+    ("Tonga", "TO", -21.2, -175.2, 9.6, ("to",)),
+    ("Tuvalu", "TV", -8.55, 179.12, 10.6, ()),
+    ("United States Minor Outlying Islands", "UM", 28.21, -177.38, 11.0, ()),
+    ("Vanuatu", "VU", -16.0, 167.5, 6.4, ("fr", "bi")),
+    ("Wallis and Futuna", "WF", -13.28, -176.2, 10.6, ("fr",)),
+)
+# Antarctica's map opens on the Antarctic Peninsula, where most records are (the map
+# stops at 85° south, so it can't show the Pole itself)
+_ANTARCTICA = (
+    ("Antarctica", "AQ", -63.8, -59.5, 4.6, ()),
+    ("Heard Island and McDonald Islands", "HM", -53.1, 73.5, 9.4, ()),
+)
 
 REGIONS: dict[str, Region] = {
     UK: Region(UK, "United Kingdom", 54.4, -3.2, 4.6),
@@ -395,6 +460,14 @@ REGIONS: dict[str, Region] = {
         code.lower(): Region(code.lower(), name, lat, lon, zoom, ASIA, langs)
         for name, code, lat, lon, zoom, langs in _ASIA
     },
+    **{
+        code.lower(): Region(code.lower(), name, lat, lon, zoom, PACIFIC, langs)
+        for name, code, lat, lon, zoom, langs in _PACIFIC
+    },
+    **{
+        code.lower(): Region(code.lower(), name, lat, lon, zoom, ANTARCTICA, langs)
+        for name, code, lat, lon, zoom, langs in _ANTARCTICA
+    },
 }
 POSTAL_CODES = {name: code for name, code, *_ in _STATES}  # 'Ohio' -> 'OH'
 COUNTRY_CODES = {name: code for name, code, *_ in _COUNTRIES}  # 'France' -> 'FR'
@@ -402,6 +475,8 @@ LATIN_AMERICA_CODES = {name: code for name, code, *_ in _LATIN_AMERICA}  # 'Braz
 AFRICA_CODES = {name: code for name, code, *_ in _AFRICA}  # 'Kenya' -> 'KE'
 MIDDLE_EAST_CODES = {name: code for name, code, *_ in _MIDDLE_EAST}  # 'Israel' -> 'IL'
 ASIA_CODES = {name: code for name, code, *_ in _ASIA}  # 'Japan' -> 'JP'
+PACIFIC_CODES = {name: code for name, code, *_ in _PACIFIC}  # 'Fiji' -> 'FJ'
+ANTARCTICA_CODES = {name: code for name, code, *_ in _ANTARCTICA}  # 'Antarctica' -> 'AQ'
 PROVINCE_CODES = {name: code for name, code, *_ in _PROVINCES}  # 'Ontario' -> 'ON'
 AU_STATE_CODES = {name: code for name, code, *_ in _AU_STATES}  # 'Tasmania' -> 'TAS'
 
@@ -434,6 +509,15 @@ OTHER_NAMES: dict[str, tuple[str, ...]] = {
     "kr": ("Republic of Korea",),
     "kp": ("DPRK",),
     "ps": ("West Bank", "Gaza"),
+    "pg": ("PNG",),
+    "pf": ("Tahiti",),
+    "um": ("Midway", "Wake Island"),
+    "sj": ("Jan Mayen",),
+    "je": ("Channel Islands",),
+    "gg": ("Channel Islands", "Alderney", "Sark"),
+    "cl": ("Easter Island", "Rapa Nui"),
+    "ec": ("Galapagos",),
+    "fm": ("Federated States of Micronesia",),
 }
 # Typing one of these finds no pack: the UK's list is built in, and a note says so
 UK_NAMES = (

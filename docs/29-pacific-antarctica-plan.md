@@ -190,6 +190,25 @@ GBIF has no names in Tok Pisin (Papua New Guinea), Palauan, Gilbertese (Kiribati
    - A trial build of Papua New Guinea, Fiji, Antarctica, Greenland and the Isle of Man, checked and installed with the app's code.
    - Look at the map for Antarctica and Kiribati.
    - Tests.
+   - **Done (4 Dec):**
+     - 319 regions in all. "Pacific Islands" and "Antarctica" come after Asia, and the 7 northern islands are under Europe. Thicket 1.6.0's list (`manifest-2.json`) leaves the northern islands out, as it does Turkey.
+     - **Trial**, built from download 0002116 and checked and installed with the app's code:
+
+       | Pack | Species | English name | Local names | Installed in |
+       |---|---:|---:|---:|---:|
+       | Papua New Guinea | 22,953 | 25% | 0% | 5.7 s |
+       | Fiji | 7,649 | 38% | 8% (Fijian) | 2.9 s |
+       | Antarctica | 6,901 | 7% | 0% | 2.0 s |
+       | Greenland | 5,795 | 39% | 25% (Danish) | 2.3 s |
+       | Isle of Man | 5,761 | 70% | 0.4% (Manx) | 2.7 s |
+
+       - Antarctica's species are mostly lichens, mosses, tiny sea animals and microbes, which have no English names. Its penguins, seals, whales and krill all do.
+       - Birds have the IOC names ("Pacific Golden Plover", "Raggiana Bird-of-paradise"). The Isle of Man has the UK list's ("Robin", "Jackdaw"), and Greenland has Danish names to search ("Isbjørn").
+     - **The map** opens on each place. I looked at Antarctica, Fiji, Kiribati and Tuvalu:
+       - Antarctica opens on the tip of the Antarctic Peninsula, with the South Shetlands.
+       - Fiji, Kiribati (Tarawa) and Tuvalu (Funafuti) open on their islands, on the right side of the 180° meridian.
+       - Fiji's view was widened to show Vanua Levu too, and Tuvalu's to show the whole atoll.
+     - **Found and fixed:** 20 of GBIF's English names have a capital I scanned as a small l, as in "Fiji Crested lguana" and "Round lsland Day Gecko". The builder now puts them right.
 3. **Publish the packs.** The lower floors, the release text, and the packs run. I'll ask before pushing.
 4. **Release Thicket 1.12.0.** The changelog, README, website and help, and the version. I'll ask before pushing.
 

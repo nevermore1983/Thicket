@@ -25,6 +25,14 @@ def test_lists_and_combinations_are_not_names():
     assert tidy("house sparrow") == "House Sparrow"  # all lower case: capitalised
     assert tidy("Black-capped Chickadee") == "Black-capped Chickadee"  # left as written
     assert tidy("  European   Starling ") == "European Starling"
+    # a capital I scanned as a small l (docs/29 step 2), and only that
+    assert tidy("Fiji Crested lguana") == "Fiji Crested Iguana"
+    assert tidy("Round lsland Day Gecko") == "Round Island Day Gecko"
+    assert tidy("lhering’s Spiny-rat") == "Ihering’s Spiny-rat"
+    assert tidy("Gaoligong-lgel") == "Gaoligong-Igel"
+    assert tidy("crooked lsland anole") == "Crooked Island Anole"
+    for fine in ("Little Owl", "Llama", "Black-legged Kittiwake", "Small Tortoiseshell"):
+        assert tidy(fine) == fine
 
 
 def test_birds_use_the_names_us_birders_use():
@@ -600,3 +608,30 @@ def test_gbif_asking_us_to_slow_down_is_waited_out_not_a_failure(monkeypatch):
     monkeypatch.setattr(b.time, "sleep", waits.append)
     assert b.get_json("occurrence/search") == {"ok": True}
     assert waits == [5, 10, 15, 20, 25, 2]  # longer each time, or as long as GBIF says
+
+
+def test_the_pacific_and_antarctica_are_cut_by_country_and_named_the_ioc_way():
+    """docs/29: one pack per place, by its own country code; IOC bird names, spelt the
+    British way; the northern islands are Europe's, but not in 1.6.0's list."""
+    import build_species_packs as b
+    from build_species_packs import ASIA_NAMES, EUROPE_NAMES, antarctica, in_1_6_0, pacific_islands
+
+    pacific = {a.region: a for a in pacific_islands()}
+    south = {a.region: a for a in antarctica()}
+    assert (len(pacific), sorted(south)) == (24, ["aq", "hm"])
+    assert pacific["fj"].filters == (("country", "FJ"),) and pacific["fj"].languages == ("fj",)
+    assert pacific["um"].filters == (("country", "UM"),)
+    assert pacific["pf"].languages == ("fr", "ty") and pacific["pf"].style is ASIA_NAMES
+    assert south["aq"].filters == (("country", "AQ"),) and south["aq"].style is ASIA_NAMES
+    for area in (*pacific.values(), *south.values()):
+        assert b.sql_areas(area) == (area.region.upper(),)
+    isle_of_man = next(a for a in b.european_countries() if a.region == "im")
+    assert isle_of_man.style is EUROPE_NAMES and isle_of_man.languages == ("gv",)
+    for code in ("gl", "sj", "ax", "im", "je", "gg", "pm", "fj", "aq"):
+        assert not in_1_6_0(code), code
+    assert in_1_6_0("fr") and in_1_6_0("fo")
+    plover = [
+        Candidate("Pacific Golden-Plover", "The Clements Checklist"),
+        Candidate("Pacific Golden Plover", "IOC World Bird List"),
+    ]
+    assert choose_names(plover, True, ASIA_NAMES)[0] == "Pacific Golden Plover"

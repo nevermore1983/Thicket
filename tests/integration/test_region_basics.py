@@ -15,11 +15,12 @@ from wildlife.domain.regions import COUNTRY_CODES, POSTAL_CODES, REGIONS, group_
 
 
 def test_the_regions_wildlife_knows():
-    assert len(POSTAL_CODES) == 51 and len(COUNTRY_CODES) == 52
+    assert len(POSTAL_CODES) == 51 and len(COUNTRY_CODES) == 59
     # 50 states, DC, 52 European regions, the UK, and (1.7.0) 13 Canadian provinces and
     # territories, 8 Australian states and territories, and New Zealand, and (1.8.0) 52
-    # countries and territories of Latin America and the Caribbean, and (1.9.0) 60 of Africa
-    assert len(REGIONS) == 286
+    # countries and territories of Latin America and the Caribbean, and (1.9.0) 60 of
+    # Africa, and (1.11.0) 48 of the Middle East and Asia, and (1.12.0) 33 more
+    assert len(REGIONS) == 319
     # Russia twice (west of the Urals, and all of it), Turkey and the Caucasus (1.6.1)
     assert {region(c).name for c in ("ru-eu", "ru", "tr", "ge", "am", "az")} == {
         "European Russia",
@@ -157,7 +158,7 @@ def test_the_middle_east_and_asia():
     from wildlife.domain.regions import ASIA_CODES, GROUPS, MIDDLE_EAST_CODES
 
     assert (len(MIDDLE_EAST_CODES), len(ASIA_CODES)) == (14, 34)
-    assert GROUPS[-3:] == ("Africa", "Middle East", "Asia")
+    assert GROUPS[6:9] == ("Africa", "Middle East", "Asia")
     china, japan, israel, philippines = (region(c) for c in ("cn", "jp", "il", "ph"))
     assert (china.name, china.group, china.languages) == ("China", "Asia", ("zh",))
     assert japan.languages == ("ja",) and not japan.month_first
@@ -169,3 +170,35 @@ def test_the_middle_east_and_asia():
     for code in list(MIDDLE_EAST_CODES.values()) + list(ASIA_CODES.values()):
         r = region(code.lower())
         assert r.code == code.lower() and -15 < r.lat < 56 and 34 < r.lon < 146, code
+
+
+def test_the_pacific_islands_antarctica_and_the_northern_islands():
+    """docs/29-pacific-antarctica-plan.md: 24 places in the Pacific and 2 in Antarctica,
+    under their own headings after Asia, and 7 more in Europe; the US's Pacific territories
+    write dates month first; maps open on each place's side of the 180° meridian."""
+    from wildlife.domain.regions import ANTARCTICA_CODES, GROUPS, PACIFIC_CODES
+
+    assert (len(PACIFIC_CODES), len(ANTARCTICA_CODES)) == (24, 2)
+    assert GROUPS[-3:] == ("Asia", "Pacific Islands", "Antarctica")
+    fiji, png, aq = region("fj"), region("pg"), region("aq")
+    assert (fiji.name, fiji.group, fiji.languages) == ("Fiji", "Pacific Islands", ("fj",))
+    assert (png.name, png.languages) == ("Papua New Guinea", ())
+    assert (aq.group, region("hm").group) == ("Antarctica", "Antarctica")
+    assert -85 < aq.lat < -60  # the map stops at 85° south
+    for code in ("gu", "as", "mp", "um"):
+        assert region(code).month_first, code
+    for code in ("fj", "pg", "ws", "pf", "aq", "gl", "im"):
+        assert not region(code).month_first, code
+    # near the 180° meridian, each map opens on its islands
+    assert region("fj").lon > 170 and region("tv").lon > 170 and region("ki").lon > 170
+    assert region("to").lon < -170 and region("wf").lon < -170 and region("ws").lon < -170
+    for code in list(PACIFIC_CODES.values()):
+        r = region(code.lower())
+        assert r.code == code.lower() and -30 < r.lat < 30 and abs(r.lon) > 130, code
+    # the northern islands are in Europe, with their languages
+    for code in ("gl", "sj", "ax", "im", "je", "gg", "pm"):
+        assert group_of(code) == "Europe", code
+    assert region("ax").languages == ("sv",) and region("gl").languages == ("da", "kl")
+    assert region("sj").languages == ("no", "nb", "nn") and region("im").languages == ("gv",)
+    assert region("pm").name == "Saint Pierre and Miquelon" and region("ax").name == "Åland Islands"
+    assert group_of("us-hi") == "United States"  # Hawaii stays a US state

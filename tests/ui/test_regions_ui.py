@@ -249,7 +249,9 @@ def test_the_search_ignores_accents_knows_other_names_and_says_when_nothing_is_f
     dialog.filter.setText("Ivory Coast")
     assert shown() == ["Africa", "Côte d'Ivoire"]
     dialog.filter.setText("mb")  # the size on each line ("0.1 MB") isn't searched
-    assert shown() == [] and "No region called “mb”" in dialog.status.text()
+    assert shown() == [] and dialog.status.text() == (
+        "No region called “mb”. Check the spelling, or try another name for the place."
+    )
     assert not dialog.add_btn.isEnabled()
     dialog.filter.setText("Scotland")
     assert "built in: choose it in Settings › Region" in dialog.status.text()

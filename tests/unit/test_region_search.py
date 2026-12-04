@@ -79,6 +79,23 @@ def test_folding():
         ("Gaza", "ps"),
         ("Keeling", "cc"),
         ("Laos", "la"),
+        ("PNG", "pg"),
+        ("Tahiti", "pf"),
+        ("Midway", "um"),
+        ("Wake Island", "um"),
+        ("Jan Mayen", "sj"),
+        ("Channel Islands", "je"),
+        ("Channel Islands", "gg"),
+        ("Alderney", "gg"),
+        ("Easter Island", "cl"),
+        ("Rapa Nui", "cl"),
+        ("Galapagos", "ec"),
+        ("Galápagos", "ec"),
+        ("Federated States of Micronesia", "fm"),
+        ("Aland", "ax"),
+        ("Åland", "ax"),
+        ("St Pierre", "pm"),
+        ("Isle of Man", "im"),
     ],
 )
 def test_finds(typed, code):
@@ -127,7 +144,9 @@ def test_the_packs_of_a_country():
     assert regions_of_country("RU") == ["ru-eu", "ru"]
     assert regions_of_country("NZ") == ["nz"]
     assert regions_of_country("JP") == ["jp"] and regions_of_country("TW") == ["tw"]
-    for nothing in ("GB", "UK", "FJ", "AQ", "", None):  # Fiji, Antarctica: no pack
+    assert regions_of_country("FJ") == ["fj"] and regions_of_country("AQ") == ["aq"]
+    assert regions_of_country("IM") == ["im"]  # the Isle of Man has its own code
+    for nothing in ("GB", "UK", "BV", "", None):  # Bouvet Island: no pack
         assert regions_of_country(nothing) == []
 
 
