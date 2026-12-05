@@ -111,6 +111,10 @@ GBIF often has several names in a language for one species, from different sourc
 2. **The app. Done (5 Dec).** Migration, install, the Names choice, the profile and the picker, sorting, scripts, tests. Speed checked with the benchmark.
 3. **Publish the packs. Done (5 Dec).** The packs run, as before. I'll ask before pushing the tag.
 4. **Release Thicket 1.13.0.** The changelog, README, website and help.
+   - **Ready (5 Dec):**
+     - **The changelog** covers the Names choice, the other name in the profile and picker, search, sorting, where the names come from (with counts from the published packs), every pack rebuilt with "update available" for older ones, and two smaller changes: long folder paths in Settings and Places listing favourites first.
+     - **The README, the website's home and features cards, and Help** say species can be named in the local language. Help has a new section, "Names in your region's language".
+     - **Checked:** 865 tests pass. The app built with PyInstaller passes its smoke test, with migration 0010 inside.
 
 As before, you approve the end of each step.
 

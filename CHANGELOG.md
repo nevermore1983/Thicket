@@ -2,6 +2,25 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.13.0
+
+**Species names in your region's own language.** In **Settings › Region › Names**, choose English or one of your region's languages: French in France, Dutch, French or German in Belgium, Swedish in Sweden, Japanese in Japan, Spanish in Mexico, and so on. English stays the default.
+
+- **Everything follows your choice:** your sightings, lists, the calendar, the map, statistics and exports. A species with no name in that language keeps its English one.
+- **The other name stays close:** the species profile shows "Robin" under "Rougegorge familier", and the species picker shows it as you type. With English chosen, they show the local name instead.
+- **Search finds every name,** English, local or scientific, whichever language you've chosen.
+- **Lists sort as the language does:** accents and capitals don't matter ("Étourneau sansonnet" comes with the E's), and Swedish, Finnish, Danish and Norwegian keep å, ä, æ, ö and ø after z.
+- **The names come from GBIF.** Sweden's pack has 20,651 species named in Swedish, Germany's 14,726 in German, Brazil's 10,948 in Portuguese, France's 8,170 in French and Japan's 5,335 in Japanese. In France, Germany, Belgium and Quebec, most of the species people record have one; in Japan and China, fewer than half do. In Swahili, Māori and some other languages, GBIF has only a few hundred names so far.
+- **Birds** take their names from the IOC's world list, except in Spanish in Latin America and the Caribbean, where they take the name most sources agree on.
+- **Regions where English is the language,** such as the UK, the US and Australia, have no choice to make.
+
+**Every pack rebuilt** on 5 December, with these names. A pack you added before 1.13.0 has none until you update it: **Settings › Region › Names** has an **Update…** button, and **Add a region…** marks those packs "update available".
+
+Also:
+
+- **Long folder paths in Settings** are shortened in the middle (`C:\Users\…\Thicket Backups`), so they no longer make the page wider than the window. Point at one to see it whole, or right-click it to copy it.
+- **The Places page** lists your favourite places first, as a sighting's place menu does.
+
 ## 1.12.1
 
 Fixes from a review of the code added since 1.5.1 (`docs/30-code-audit-4.md`):
