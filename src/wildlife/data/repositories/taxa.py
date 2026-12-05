@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable
 
 from wildlife.data.repositories import exchange
 from wildlife.domain.models import Category, Taxon, TaxonMatch
+from wildlife.domain.names import name_languages
 
 # "Deraeocoris (Deraeocoris) flavilinea": the subgenus in brackets, which most people leave out
 SUBGENUS = re.compile(r" \([A-Z][a-z]+\)")
@@ -61,7 +62,8 @@ _SPACELESS = re.compile(
 
 def search(conn: sqlite3.Connection, text: str, limit: int = 20) -> list[TaxonMatch]:
     """Ranked suggestions: species you've recorded first, then best name match,
-    then commonly recorded groups, then shorter names."""
+    then commonly recorded groups, then shorter names. Each with its other name
+    (other_names)."""
     text = " ".join(text.split())
     if not text:
         return []
@@ -117,7 +119,9 @@ def search(conn: sqlite3.Connection, text: str, limit: int = 20) -> list[TaxonMa
         "limit": limit,
         "anywhere": anywhere,
     }
-    return [TaxonMatch(_taxon(r), r["uses"], r["matched"]) for r in conn.execute(sql, params)]
+    rows = conn.execute(sql, params).fetchall()
+    others = other_names(conn, (r["id"] for r in rows))
+    return [TaxonMatch(_taxon(r), r["uses"], r["matched"], others.get(r["id"])) for r in rows]
 
 
 # --- catalogue install / update ----------------------------------------------
@@ -266,18 +270,30 @@ def install_pack(
 
     progress("Indexing names for search", 0.65)
     conn.execute("DELETE FROM taxon_name WHERE pack = ?", (region,))  # this pack's old names
+    conn.execute("DELETE FROM taxon_local WHERE region = ?", (region,))
     names: list[tuple[int, str, str, str]] = []
+    local: list[tuple[str, str, int, str]] = []
     for rec in records:
         tid = key_to_id[rec["k"]]
         names.append((tid, rec["s"], "scientific", region))
         if rec.get("c"):
             names.append((tid, rec["c"], "common", region))
         names.extend((tid, n, "common", region) for n in rec.get("en", ()))
-        # Local-language names (a European pack): searchable, never the one shown
+        # Other local-language names: searchable, never shown
         names.extend((tid, n, "common", region) for n in rec.get("ln", ()))
+        # The one name in each of the region's languages: shown if you choose it
+        for language, local_name in (rec.get("lp") or {}).items():
+            local.append((region, language, tid, local_name))
+            names.append((tid, local_name, "common", region))
         names.extend((tid, n, "synonym", region) for n in rec.get("sy", ()))
         if (bare := SUBGENUS.sub("", rec["s"])) != rec["s"]:
             names.append((tid, bare, "synonym", region))
+    # If two of the pack's species are linked to one species in your list, the first
+    # one's name is kept: records come most recorded first
+    conn.executemany(
+        "INSERT OR IGNORE INTO taxon_local (region, language, taxon_id, name) VALUES (?, ?, ?, ?)",
+        local,
+    )
     batch = 20_000
     for start in range(0, len(names), batch):
         conn.executemany(
@@ -285,10 +301,11 @@ def install_pack(
             names[start : start + batch],
         )
         progress("Indexing names for search", 0.65 + 0.3 * min(1.0, (start + batch) / len(names)))
-    conn.execute(
-        "INSERT INTO species_pack (region, name, source, version, taxa) VALUES (?, ?, ?, ?, ?) "
+    conn.execute(  # the region's Names choice stays as it was
+        "INSERT INTO species_pack (region, name, source, version, taxa, local_names) "
+        "VALUES (?, ?, ?, ?, ?, 1) "
         "ON CONFLICT (region) DO UPDATE SET name = excluded.name, source = excluded.source, "
-        "version = excluded.version, taxa = excluded.taxa, "
+        "version = excluded.version, taxa = excluded.taxa, local_names = 1, "
         "installed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
         (region, name, source, version, len(records)),
     )
@@ -402,7 +419,7 @@ def _merge(conn: sqlite3.Connection, copy: int, into: int) -> None:
     conn.executemany("UPDATE sighting SET source_edited = 0 WHERE id = ?", untouched)
     for table in ("taxon_key", "name_match"):
         conn.execute(f"UPDATE {table} SET taxon_id = ? WHERE taxon_id = ?", (into, copy))
-    for table in ("taxon_region", "taxon_name"):  # what the other has already, it keeps
+    for table in ("taxon_region", "taxon_name", "taxon_local"):  # what it has already, it keeps
         conn.execute(f"UPDATE OR IGNORE {table} SET taxon_id = ? WHERE taxon_id = ?", (into, copy))
     conn.execute(
         "UPDATE species_note SET notes = substr(notes || char(10, 10) || "
@@ -485,7 +502,7 @@ def own_species(conn: sqlite3.Connection) -> list[tuple[Taxon, int]]:
         f"SELECT {_TAXON_COLS}, (SELECT COUNT(*) FROM sighting s WHERE s.taxon_id = t.id) "
         "AS uses FROM taxon t WHERE t.is_custom = 1 "
         "AND NOT EXISTS (SELECT 1 FROM taxon_key k WHERE k.taxon_id = t.id) "
-        "ORDER BY COALESCE(t.common_name, t.scientific_name) COLLATE NOCASE"
+        f"ORDER BY sort_name(COALESCE(t.common_name, t.scientific_name), {NAMES_LANGUAGE})"
     )
     return [(_taxon(r), r["uses"]) for r in rows]
 
@@ -523,30 +540,105 @@ def current_region(conn: sqlite3.Connection) -> str:
     return get_meta(conn, "region") or UK
 
 
+# A species' English name in :region: the region's own, else another region's (the UK's
+# first), else, for a species you added yourself, the name you gave it.
+_ENGLISH = """COALESCE(
+    (SELECT r.common_name FROM taxon_region r
+     WHERE r.region = :region AND r.taxon_id = taxon.id),
+    (SELECT r.common_name FROM taxon_region r
+     WHERE r.taxon_id = taxon.id AND r.common_name IS NOT NULL
+     ORDER BY r.region != 'uk', r.region LIMIT 1),
+    CASE WHEN taxon.is_custom THEN
+        (SELECT n.name FROM taxon_name n
+         WHERE n.taxon_id = taxon.id AND n.pack IS NULL AND n.kind = 'common' LIMIT 1) END)"""
+# The language whose names are shown now (NULL: English), for sorting them as it does
+NAMES_LANGUAGE = (
+    "(SELECT p.names FROM species_pack p "
+    "WHERE p.region = (SELECT m.value FROM app_meta m WHERE m.key = 'region'))"
+)
+
+
 def apply_region(conn: sqlite3.Connection, region: str) -> None:
     """Show a region's common names and suggestion order: copy them into `taxon`, so
     every screen (lists, exports, search ranking) uses them without changing.
 
-    A species with no name in that region keeps one from another region (the UK's
-    first); species not recorded in the region drop down the suggestions (order 0).
-    Species you added yourself keep their own name, unless a pack has the same species
-    (it was linked to it, and the pack's name is shown)."""
+    The names are in the language chosen for the region (Settings › Region › Names),
+    else English (_ENGLISH). Species not recorded in the region drop down the
+    suggestions (order 0). Species you added yourself keep their own name, unless a
+    pack has the same species (it was linked to it, and the pack's name is shown)."""
     conn.execute(
-        """UPDATE taxon SET
+        f"""UPDATE taxon SET
                common_name = COALESCE(
-                   (SELECT r.common_name FROM taxon_region r
-                    WHERE r.region = :region AND r.taxon_id = taxon.id),
-                   (SELECT r.common_name FROM taxon_region r
-                    WHERE r.taxon_id = taxon.id AND r.common_name IS NOT NULL
-                    ORDER BY r.region != 'uk', r.region LIMIT 1),
-                   common_name),
+                   (SELECT l.name FROM taxon_local l
+                    WHERE l.region = :region AND l.language = :language
+                      AND l.taxon_id = taxon.id),
+                   {_ENGLISH}),
                priority = COALESCE(
                    (SELECT r.priority FROM taxon_region r
                     WHERE r.region = :region AND r.taxon_id = taxon.id), 0)
            WHERE EXISTS (SELECT 1 FROM taxon_region r WHERE r.taxon_id = taxon.id)""",
-        {"region": region},
+        {"region": region, "language": names_language(conn, region)},
     )
     set_meta(conn, "region", region)
+
+
+# ---- names in a region's own languages (docs/31-local-names-plan.md) ------------------
+def names_language(conn: sqlite3.Connection, region: str) -> str | None:
+    """The language whose names the region shows ('fr'), or None for English."""
+    row = conn.execute("SELECT names FROM species_pack WHERE region = ?", (region,)).fetchone()
+    return row[0] if row else None
+
+
+def set_names_language(conn: sqlite3.Connection, region: str, language: str | None) -> None:
+    """Choose the region's names (None: English). Shown once the region is applied."""
+    conn.execute("UPDATE species_pack SET names = ? WHERE region = ?", (language, region))
+
+
+def local_name_counts(conn: sqlite3.Connection, region: str) -> dict[str, int]:
+    """How many species the region's pack names in each language: {'fr': 8170}."""
+    return dict(
+        conn.execute(
+            "SELECT language, COUNT(*) FROM taxon_local WHERE region = ? GROUP BY language",
+            (region,),
+        )
+    )
+
+
+def has_local_names(conn: sqlite3.Connection, region: str) -> bool:
+    """Whether the region's pack was installed by a Thicket that keeps local names
+    (1.13.0 or later): one installed before has none until it's updated."""
+    row = conn.execute(
+        "SELECT local_names FROM species_pack WHERE region = ?", (region,)
+    ).fetchone()
+    return bool(row and row[0])
+
+
+def other_names(conn: sqlite3.Connection, taxon_ids: Iterable[int]) -> dict[int, str]:
+    """Each species' other name in the region shown, besides the one shown: its English
+    name when a local one is shown ("Robin" for "Rougegorge familier"), else its name in
+    the first of the region's languages that has one. Species with no other name are
+    left out."""
+    ids = json.dumps(list(taxon_ids))
+    region = current_region(conn)
+    languages = name_languages(region)
+    local: dict[int, dict[str, str]] = defaultdict(dict)
+    for tid, language, name in conn.execute(
+        "SELECT taxon_id, language, name FROM taxon_local "
+        "WHERE region = ? AND taxon_id IN (SELECT value FROM json_each(?))",
+        (region, ids),
+    ):
+        local[tid][language] = name
+    others: dict[int, str] = {}
+    for tid, shown, english in conn.execute(
+        f"SELECT id, common_name, {_ENGLISH} FROM taxon "
+        "WHERE id IN (SELECT value FROM json_each(:ids))",
+        {"region": region, "ids": ids},
+    ):
+        names = [english, *(local[tid].get(language) for language in languages)]
+        other = next((n for n in names if n and n.casefold() != (shown or "").casefold()), None)
+        if other:
+            others[tid] = other
+    return others
 
 
 def packs(conn: sqlite3.Connection) -> list[sqlite3.Row]:

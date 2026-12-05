@@ -388,7 +388,8 @@ US_PACK = [
 
 
 # A made-up pack for France: English names shown (the UK's where it has the species),
-# French names searchable ("ln", docs/23-europe-packs-plan.md)
+# French names searchable ("ln", docs/23-europe-packs-plan.md) and shown if chosen ("lp",
+# docs/31-local-names-plan.md)
 FRANCE_PACK = [
     {
         "k": "gbif:2492462",
@@ -396,6 +397,7 @@ FRANCE_PACK = [
         "s": "Erithacus rubecula",
         "c": "Robin",
         "ln": ["Rougegorge familier"],
+        "lp": {"fr": "Rougegorge familier"},
         "l": [*_BIRD, "Muscicapidae"],
         "pr": 9000,
     },
@@ -405,6 +407,7 @@ FRANCE_PACK = [
         "s": "Phoenicurus ochruros",
         "c": "Black Redstart",
         "ln": ["Rougequeue noir"],
+        "lp": {"fr": "Rougequeue noir"},
         "l": [*_BIRD, "Muscicapidae"],
         "pr": 6000,
     },
@@ -414,6 +417,7 @@ FRANCE_PACK = [
         "s": "Vulpes vulpes",
         "c": "Red Fox",
         "ln": ["Renard roux"],
+        "lp": {"fr": "Renard roux"},
         "l": ["Animalia", "Chordata", "Mammalia", "Carnivora", "Canidae"],
         "pr": 700,
     },

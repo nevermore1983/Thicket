@@ -110,6 +110,14 @@ class SpeciesProfile(PanelView):
         name.setTextFormat(Qt.TextFormat.RichText)
         name.setWordWrap(True)
         self._body.addWidget(name)
+        # "Robin" under "Rougegorge familier", and the other way round (docs/31)
+        if other := ctx.catalogue.other_name(self.taxon_id):
+            also = QLabel(other)
+            also.setObjectName("OtherName")
+            also.setProperty("role", "muted")
+            also.setWordWrap(True)
+            also.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self._body.addWidget(also)
 
         self.notes = QPlainTextEdit(ctx.species_notes.get(self.taxon_id))
         self.notes.setPlaceholderText(

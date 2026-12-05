@@ -1,0 +1,122 @@
+"""Species names in a region's own languages, on screen (docs/31-local-names-plan.md,
+step 2): Settings › Region › Names, the other name in the profile and the picker, and
+lists sorted as the language sorts. Invented packs, real names."""
+
+from PySide6.QtWidgets import QComboBox, QLabel, QPushButton
+
+from helpers import FRANCE_PACK, TODAY, serve_packs, taxon_id
+from wildlife.domain.models import SightingDraft
+from wildlife.ui.regions import AddPackDialog
+
+STARLING = {
+    "k": "gbif:9809229",
+    "r": "species",
+    "s": "Sturnus vulgaris",
+    "c": "Starling",
+    "lp": {"fr": "Étourneau sansonnet"},
+    "l": ["Animalia", "Chordata", "Aves", "Passeriformes", "Sturnidae"],
+    "pr": 8000,
+}
+FRANCE = [*FRANCE_PACK, STARLING]
+
+
+def add_france(ctx, records=FRANCE):
+    ctx.catalogue.install_pack(list(records), region="fr", name="France", version="test")
+    ctx.catalogue.set_region("fr")
+
+
+def names_row(page) -> QComboBox | None:
+    """The newest Names menu: refreshing replaces the page, and Qt deletes the old one later."""
+    menus = [c for c in page.findChildren(QComboBox) if c.accessibleName() == "Names"]
+    return menus[-1] if menus else None
+
+
+def texts(page) -> str:
+    return " ".join(label.text() for label in page.findChildren(QLabel))
+
+
+def test_settings_offers_the_regions_languages_and_shows_the_choice(window):
+    ctx = window.ctx
+    add_france(ctx)
+    page = window.settings_page
+    page.refresh()
+    menu = names_row(page)
+    assert [menu.itemText(i) for i in range(menu.count())] == ["English", "French (4 species)"]
+    assert menu.currentText() == "English"  # nothing changes until you choose
+    menu.activated.emit(1)
+    assert ctx.catalogue.names_language() == "fr"
+    assert ctx.catalogue.get(taxon_id(ctx, "Erithacus rubecula")).common_name == (
+        "Rougegorge familier"
+    )
+    assert names_row(page).currentText() == "French (4 species)"
+    names_row(page).activated.emit(0)
+    assert ctx.catalogue.names_language() is None
+
+
+def test_the_uk_has_no_names_choice(window):
+    window.settings_page.refresh()
+    assert names_row(window.settings_page) is None
+    assert "Names" not in texts(window.settings_page)
+
+
+def test_a_pack_from_before_1_13_is_to_be_updated(window, qtbot):
+    ctx = window.ctx
+    add_france(ctx)
+    with ctx.db.transaction() as conn:  # as 1.12 left it
+        conn.execute("DELETE FROM taxon_local")
+        conn.execute("UPDATE species_pack SET local_names = 0")
+    page = window.settings_page
+    page.refresh()
+    assert names_row(page) is None
+    assert "To show France's species in French, update its species pack" in texts(page)
+    buttons = [b for b in page.findChildren(QPushButton) if b.text() == "Update…"]
+    assert buttons and buttons[-1].accessibleName() == "Update France's species pack"
+    # ... which opens Add a region with France chosen
+    serve_packs(ctx, [("fr", "France", FRANCE), ("be", "Belgium", FRANCE)])
+    dialog = AddPackDialog(ctx, window, "fr")
+    qtbot.waitUntil(lambda: dialog.picker.chosen() is not None, timeout=10_000)
+    assert dialog.picker.chosen().region == "fr" and dialog.add_btn.isEnabled()
+    dialog.reject()
+
+
+def test_a_region_without_names_in_its_language_says_so(window):
+    ctx = window.ctx
+    kenya = [{k: v for k, v in r.items() if k not in ("ln", "lp")} for r in FRANCE_PACK]
+    ctx.catalogue.install_pack(kenya, region="ke", name="Kenya", version="test")
+    ctx.catalogue.set_region("ke")
+    window.settings_page.refresh()
+    assert names_row(window.settings_page) is None
+    assert "GBIF has no species names in Swahili for Kenya yet" in texts(window.settings_page)
+
+
+def test_the_profile_and_picker_show_the_other_name(window, qtbot):
+    ctx = window.ctx
+    add_france(ctx)
+    ctx.catalogue.set_names_language("fr")
+    robin = taxon_id(ctx, "Erithacus rubecula")
+    window.open_species(robin)
+    profile = window.panel.current()
+    (other,) = [w for w in profile.findChildren(QLabel) if w.objectName() == "OtherName"]
+    assert other.text() == "Robin"
+    window.panel.back()
+    # the picker: typing the English name finds it, shown in French with "Robin" beside
+    window.add_sighting()
+    editor = window.panel.current()
+    qtbot.keyClicks(editor.picker.edit, "robin")
+    qtbot.waitUntil(lambda: editor.picker.list.isVisible(), timeout=2000)
+    first = editor.picker.list.itemWidget(editor.picker.list.item(0))
+    shown = " ".join(label.text() for label in first.findChildren(QLabel))
+    assert "Rougegorge familier" in shown and "Robin" in shown
+    assert "also" not in shown  # the other name says it already
+
+
+def test_my_species_sorts_names_without_accents(window):
+    ctx = window.ctx
+    add_france(ctx)
+    ctx.catalogue.set_names_language("fr")
+    for name in ("Erithacus rubecula", "Sturnus vulgaris", "Vulpes vulpes"):
+        ctx.sightings.save(SightingDraft(taxon_id(ctx, name), TODAY))
+    page = window.species_page
+    page.refresh()
+    names = [page.table.item(r, 0).text() for r in range(page.table.rowCount())]
+    assert names == ["Étourneau sansonnet", "Renard roux", "Rougegorge familier"]

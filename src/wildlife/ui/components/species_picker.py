@@ -29,17 +29,20 @@ MAX_SUGGESTIONS = 8
 NEW_SPECIES = "new-species"  # the last suggestion: add one that isn't in the list
 
 
-def species_html(taxon: Taxon, sci_colour: str) -> str:
-    """'Robin <i>Erithacus rubecula</i>' with the scientific name in the field-guide serif."""
-    sci = (
-        f"<span style=\"font-family:'{FONT_SCI}', Georgia, serif; font-style:italic; color:{sci_colour};\">"
-        f"{html.escape(taxon.scientific_name)}</span>"
-    )
+def species_html(taxon: Taxon, sci_colour: str, other: str | None = None) -> str:
+    """'Robin <i>Erithacus rubecula</i>' with the scientific name in the field-guide serif;
+    with `other`, the species' other name between them: 'Rougegorge familier Robin
+    <i>Erithacus rubecula</i>' (docs/31)."""
+    also = f'&nbsp; <span style="color:{sci_colour};">{html.escape(other)}</span>' if other else ""
     if taxon.common_name:
-        return f"<b>{html.escape(taxon.common_name)}</b>&nbsp; {sci}"
+        sci = (
+            f"<span style=\"font-family:'{FONT_SCI}', Georgia, serif; font-style:italic; "
+            f'color:{sci_colour};">{html.escape(taxon.scientific_name)}</span>'
+        )
+        return f"<b>{html.escape(taxon.common_name)}</b>{also}&nbsp; {sci}"
     return (
         f"<span style=\"font-family:'{FONT_SCI}', Georgia, serif; font-style:italic;\"><b>"
-        f"{html.escape(taxon.scientific_name)}</b></span>"
+        f"{html.escape(taxon.scientific_name)}</b></span>{also}"
     )
 
 
@@ -127,7 +130,8 @@ class SpeciesPicker(QWidget):
         if self._taxon:
             category = self._catalogue.category(self._taxon.category_id)
             self._chosen_swatch.setPixmap(swatch(category, t, 18))
-            self._chosen_label.setText(species_html(self._taxon, t.text_2))
+            other = self._catalogue.other_name(self._taxon.id)
+            self._chosen_label.setText(species_html(self._taxon, t.text_2, other))
 
     def _refresh(self) -> None:
         text = self.edit.text().strip()
@@ -145,7 +149,7 @@ class SpeciesPicker(QWidget):
             h.setContentsMargins(8, 4, 8, 4)
             sw = QLabel()
             sw.setPixmap(swatch(self._catalogue.category(match.taxon.category_id), t, 16))
-            label = QLabel(species_html(match.taxon, t.text_2))
+            label = QLabel(species_html(match.taxon, t.text_2, match.other_name))
             label.setTextFormat(Qt.TextFormat.RichText)
             # A long name gives way (cut at the edge) so "seen 12×" stays in view
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -155,7 +159,11 @@ class SpeciesPicker(QWidget):
                 uses = QLabel(f"seen {match.uses}×")
                 uses.setProperty("role", "caption")
                 h.addWidget(uses)
-            elif match.matched_name not in (match.taxon.common_name, match.taxon.scientific_name):
+            elif match.matched_name not in (
+                match.taxon.common_name,
+                match.taxon.scientific_name,
+                match.other_name,
+            ):
                 also = QLabel(f"also “{match.matched_name}”")
                 also.setProperty("role", "caption")
                 h.addWidget(also)

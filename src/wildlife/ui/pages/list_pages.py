@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import date
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from wildlife.context import AppContext
 from wildlife.domain import geo
 from wildlife.domain.filters import SightingFilter
+from wildlife.domain.names import sort_key
 from wildlife.ui.components.common import EmptyState, button
 from wildlife.ui.components.visuals import fmt_date, plural, swatch
 from wildlife.ui.theme.manager import ThemeManager
@@ -81,6 +83,20 @@ class _NumberItem(QTableWidgetItem):
     def __lt__(self, other) -> bool:
         return (self.data(Qt.ItemDataRole.UserRole + 1) or 0) < (
             other.data(Qt.ItemDataRole.UserRole + 1) or 0
+        )
+
+
+class _NameItem(QTableWidgetItem):
+    """Sorts names as the language shown does, without capitals or accents: "Étourneau
+    sansonnet" with the E's, not after Z (Qt compares the characters' codes)."""
+
+    def __init__(self, text: str, key: str) -> None:
+        super().__init__(text)
+        self.setData(Qt.ItemDataRole.UserRole + 1, key)
+
+    def __lt__(self, other) -> bool:
+        return (self.data(Qt.ItemDataRole.UserRole + 1) or "") < (
+            other.data(Qt.ItemDataRole.UserRole + 1) or ""
         )
 
 
@@ -170,7 +186,9 @@ class PlacesPage(_ListPage):
         self.table.setRowCount(len(places))
         for row, p in enumerate(places):
             sightings, species, last = usage.get(p.id, (0, 0, None))
-            name = QTableWidgetItem(("★ " if p.is_favourite else "") + p.name)
+            # Favourites first, as the places menu lists them
+            key = ("0" if p.is_favourite else "1") + sort_key(p.name)
+            name = _NameItem(("★ " if p.is_favourite else "") + p.name, key)
             name.setData(Qt.ItemDataRole.UserRole, p.id)
             self.table.setItem(row, 0, name)
             self.table.setItem(row, 1, _NumberItem(sightings))
@@ -241,6 +259,7 @@ class SpeciesPage(_ListPage):
         self._fill_years()
         rows = self.ctx.stats.life_list(self.year)
         t = self.theme.tokens
+        language = self.ctx.catalogue.names_language()
         self.subtitle.setText(
             "Your life list: every wild species you've identified with certainty."
             if self.year is None
@@ -255,7 +274,8 @@ class SpeciesPage(_ListPage):
             for i, r in enumerate(rows):
                 category = self.ctx.catalogue.category(r.category_id)
                 label = (r.common_name or r.scientific_name) + ("  ★" if r.is_lifer else "")
-                name = QTableWidgetItem(swatch(category, t, 18), label)
+                name = _NameItem(label, sort_key(r.common_name or r.scientific_name, language))
+                name.setIcon(QIcon(swatch(category, t, 18)))
                 name.setData(Qt.ItemDataRole.UserRole, r.taxon_id)
                 name.setToolTip(
                     html.escape(r.scientific_name) + ("  (lifer)" if r.is_lifer else "")

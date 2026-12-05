@@ -7,6 +7,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date
 
+from wildlife.data.repositories.taxa import NAMES_LANGUAGE
 from wildlife.data.sql_filters import countable_sql
 
 
@@ -113,7 +114,7 @@ def life_list(
             FROM sighting_v v JOIN taxon t ON t.id = v.species_id
             WHERE {countable} {in_year}
             GROUP BY t.id
-            ORDER BY COALESCE(t.common_name, t.scientific_name) COLLATE NOCASE""",
+            ORDER BY sort_name(COALESCE(t.common_name, t.scientific_name), {NAMES_LANGUAGE})""",
         params,
     )
     return [

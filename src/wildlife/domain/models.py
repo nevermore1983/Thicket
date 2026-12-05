@@ -54,6 +54,7 @@ class TaxonMatch:
     taxon: Taxon
     uses: int  # how many times you've recorded it
     matched_name: str  # the name that matched (may be a synonym)
+    other_name: str | None = None  # "Robin" when "Rougegorge familier" is shown (docs/31)
 
 
 @dataclass(frozen=True, slots=True)

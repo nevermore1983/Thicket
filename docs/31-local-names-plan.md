@@ -108,7 +108,7 @@ GBIF often has several names in a language for one species, from different sourc
    - One name per language (section 3), with tests on made-up data.
    - Trial builds of France, Belgium, Germany, Spain, Mexico, Brazil, Portugal, Japan, China, Taiwan and Quebec from download 0002116 (no new GBIF download needed).
    - **You:** look at each trial pack's 40 most recorded species, and choose the Spanish/Portuguese rule.
-2. **The app.** Migration, install, the Names choice, the profile and the picker, sorting, scripts, tests. Speed checked with the benchmark.
+2. **The app. Done (5 Dec).** Migration, install, the Names choice, the profile and the picker, sorting, scripts, tests. Speed checked with the benchmark.
 3. **Publish the packs.** The packs run, as before. I'll ask before pushing the tag.
 4. **Release Thicket 1.13.0.** The changelog, README, website and help.
 
@@ -148,6 +148,52 @@ Spain also has Basque (380 species) and Galician (25), but almost none of the sp
 - A proper noun without "de" before it can lose its capital: "Chardon marie", "Capim colombia". These are rare.
 - Some common species have no name in GBIF under any of their names: the Sardinian Warbler in Spanish and Portuguese, the Oriental Magpie in Chinese. China's Moorhen is only there in traditional characters.
 - Fixing capitals needs a language's other names. In a pack run, the votes come from every pack's names. A small build of one region can give slightly different capitals.
+
+### Step 2 results (5 December)
+
+**What's in the app:**
+- **Migration 0010:** a table `taxon_local` (region, language, species, name), and two columns on `species_pack`:
+  - `names`: the region's choice, empty for English;
+  - `local_names`: 1 once the pack was installed by 1.13.0 or later.
+- **Installing a pack** stores its `lp` names and makes them searchable. Updating a pack replaces its names and keeps the region's choice.
+- **Choosing a language** works as choosing a region does: `apply_region` writes the chosen language's name into each species, else its English one. Every screen, export and statistic follows. Switching back to English gives back the English names, and your own species keep the name you gave them.
+- **Settings › Region › Names**, below "Where you record":
+  - English, then each of the region's languages that names something, with its count: "French (8,170 species)".
+  - A pack added before 1.13.0: "To show France's species in French, update its species pack", with an **Update…** button. It opens Add a region with that region chosen.
+  - A region whose languages GBIF has no names in: "GBIF has no species names in Swahili for Kenya yet, so they're in English."
+  - No row for the 125 regions whose packs list no other language: the UK, the US, Australia, Canada outside Quebec and New Brunswick, and English-speaking countries elsewhere.
+- **The other name** (`other_names`):
+  - The profile shows it under the name: "Robin" under "Rougegorge familier".
+  - The picker shows it between the name and the scientific name, in the suggestions and once a species is chosen.
+  - It's the English name when a local one is shown. Otherwise it's the name in the region's first language that has one: Belgium in English shows the French name, else the Dutch.
+- **Sorting** ignores capitals and accents (`domain/names.sort_key`, the SQL function `sort_name`): "Étourneau sansonnet" comes with the E's.
+  - In Swedish, Finnish, Danish and Norwegian, the letters those languages put after z stay there ("Ängspiplärka" after "Zebrafink").
+  - Japanese voiced kana sort with their plain letter, as in a dictionary.
+  - Used by: the sightings list sorted by species, My species, the life list, your own species, and Places. Places now also lists favourites first, as its menu always did.
+- **Merged species** (`link_renamed`) take their local names with them.
+
+**Tests:** 20 new (862 in all): 11 on the library, 6 on the screens, 4 on sorting and language names.
+
+**Found and fixed while testing:**
+- Installing a pack saved its last local name as the pack's name: France was called "Étourneau sansonnet" in Settings. A test caught it. The loop's variable had the same name as the pack's.
+- Switching region got 0.5 s slower with 11 big packs. The fallback to your own species' names was looked up for every species without an English name. It now runs only for your own species.
+
+**Speed.** A copy of the benchmark library (20,000 sightings) with all 11 trial packs: 390,605 species, 92,302 local names, 408 MB.
+| | Before | Now |
+|---|---:|---:|
+| Choosing the names or the region | 1.1 s | 1.2 s |
+| Sightings sorted by species (first 200) | 16 ms | 20 ms |
+
+The life list takes 62 ms, and searching "rouge" 3 ms.
+
+- The benchmark on its usual library (UK names) meets every target: start-up 2.8 s, map 0.77 s, statistics 0.31 s, backup 4.9 s.
+- With the 11 packs and French names, everything but start-up meets its target too: lists 16–44 ms, map 0.74 s, statistics 0.30 s.
+  - **Start-up:** 4.5 s, against a 3 s target. The start-up check reads the whole file: 2.1 s for 408 MB, 0.4 s for 90 MB. Local names are 4.7 MB of it; the rest is the 390,000 species and their search index. This is already true today with that many packs. Few people would add 11.
+  - **Backup:** 10.0 s, on its 10 s limit, for the same reason.
+
+**Scripts:** checked in screenshots.
+- Japanese, simplified Chinese (China) and traditional Chinese (Taiwan) show properly in the sightings list, My species and the profile. The calendar shows French names with accents and apostrophes.
+- One small difference: where English names are bold (the sightings list, the picker, the profile's heading), Chinese and Japanese names are in normal weight. Windows' interface font has no Chinese or Japanese letters, and the font Qt borrows them from isn't made bold.
 
 ## 6. Not in this plan
 

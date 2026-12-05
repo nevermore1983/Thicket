@@ -9,6 +9,7 @@ from typing import Any
 
 from wildlife.data import sql_filters
 from wildlife.data.repositories import NOW
+from wildlife.data.repositories.taxa import NAMES_LANGUAGE
 from wildlife.domain.codes import (
     CountQualifier,
     Evidence,
@@ -22,7 +23,10 @@ from wildlife.domain.models import Sighting, SightingDraft
 
 SORTS = {  # sort key -> ORDER BY (ascending); the list reverses for descending
     "date": "v.observed_date {d}, v.observed_time {d}, v.id {d}",
-    "species": "COALESCE(v.common_name, v.scientific_name) COLLATE NOCASE {d}, v.observed_date DESC",
+    # As the language shown sorts them: "Étourneau" with the E's (domain/names.sort_key)
+    "species": "sort_name(COALESCE(v.common_name, v.scientific_name), "
+    + NAMES_LANGUAGE
+    + ") {d}, v.observed_date DESC",
     # As the list shows it (Sighting.where): the place, else an imported location's name
     "place": "COALESCE(v.place_name, v.location_text) IS NULL, "
     "COALESCE(v.place_name, v.location_text) COLLATE NOCASE {d}, v.observed_date DESC",

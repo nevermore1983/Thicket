@@ -208,9 +208,13 @@ class RegionPicker(QWidget):
 class AddPackDialog(QDialog):
     """Add a region's species: choose it, then it's downloaded, checked and installed."""
 
-    def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, ctx: AppContext, parent: QWidget | None = None, region: str | None = None
+    ) -> None:
+        """`region`: chosen once the list is in (to update its pack)."""
         super().__init__(parent)
         self.ctx = ctx
+        self._suggested = region
         self.installed_region: str | None = None
         self._busy = False
         self._ready = ""  # the status line once the list is in
@@ -264,6 +268,9 @@ class AddPackDialog(QDialog):
         self._say(self._ready)
         installed = {p["region"]: p["version"] for p in self.ctx.catalogue.packs()}
         self.picker.set_packs(packs, installed)
+        if self._suggested:
+            self.picker.suggest([self._suggested])
+            self._update_buttons()
 
     def _noted(self, note: str) -> None:
         if not self._busy:  # while installing, the line shows the progress

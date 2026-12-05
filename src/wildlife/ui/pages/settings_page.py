@@ -29,12 +29,19 @@ from wildlife import __version__
 from wildlife.config.settings import Theme
 from wildlife.context import AppContext
 from wildlife.domain.filters import SightingFilter
+from wildlife.domain.names import language_name, name_languages
 from wildlife.feedback import form_url
 from wildlife.services.import_history import SOURCE_NAMES
 from wildlife.ui.components.common import Callout, Page, Segmented, button
 from wildlife.ui.components.visuals import fmt_date, plural
 from wildlife.ui.regions import AddPackDialog, region_name
 from wildlife.ui.theme.manager import ThemeManager
+
+
+def _or_list(codes) -> str:
+    """'French', 'French or Dutch', 'French, Dutch or German'."""
+    names = [language_name(code) for code in codes]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
 def _row(title: str, explanation: str, control: QWidget) -> QFrame:
@@ -515,17 +522,19 @@ class SettingsPage(QWidget):
             region.addItem(pack["name"], pack["region"])
         region.setCurrentIndex(max(0, region.findData(current)))
         region.activated.connect(lambda i: self._choose_region(region.itemData(i)))
-        add = button("Add a region…", "secondary", "plus", self.theme, self._add_pack)
+        add = button("Add a region…", "secondary", "plus", self.theme, lambda: self._add_pack())
         packs = len(self.ctx.catalogue.packs())
         own = len(self.ctx.catalogue.own_species())
         manage = button("Change or remove…", "secondary", None, None, self._own_species)
         manage.setEnabled(own > 0)
+        names = self._names_row(current)
         return [
             _row(
                 "Where you record",
                 "Species suggestions and common names follow it. Your sightings stay as they are.",
                 region,
             ),
+            *([names] if names else []),
             _row(
                 "Species packs",
                 f"{plural(packs, 'region')} added. Species for regions in Europe, the "
@@ -547,6 +556,55 @@ class SettingsPage(QWidget):
             ),
         ]
 
+    def _names_row(self, region: str) -> QFrame | None:
+        """Names (docs/31-local-names-plan.md): English, or one of the region's languages.
+        None for a region with only English names (the UK, the US...)."""
+        languages = name_languages(region)
+        if not languages:
+            return None
+        where = region_name(self.ctx, region)
+        counts = self.ctx.catalogue.local_name_counts(region)
+        if named := [code for code in languages if counts.get(code)]:
+            choice = QComboBox()
+            choice.addItem("English", "")
+            for code in named:
+                choice.addItem(f"{language_name(code)} ({counts[code]:,} species)", code)
+            choice.setCurrentIndex(max(0, choice.findData(self.ctx.catalogue.names_language())))
+            choice.activated.connect(lambda i: self._choose_names(choice.itemData(i) or None))
+            return _row(
+                "Names",
+                f"{where}'s species in English or {_or_list(named)}. A species with no name "
+                "in that language keeps its English one. Searching finds every name.",
+                choice,
+            )
+        listed = _or_list(languages)
+        if not self.ctx.catalogue.has_local_names(region):  # added before 1.13.0
+            update = button("Update…", "secondary", None, None, lambda: self._add_pack(region))
+            update.setAccessibleName(f"Update {where}'s species pack")
+            return _row(
+                "Names",
+                f"To show {where}'s species in {listed}, update its species pack: it was "
+                "added before Thicket had names in other languages.",
+                update,
+            )
+        english = QLabel("English")
+        english.setProperty("role", "muted")
+        return _row(
+            "Names",
+            f"GBIF has no species names in {listed} for {where} yet, so they're in English.",
+            english,
+        )
+
+    def _choose_names(self, language: str | None) -> None:
+        if language == self.ctx.catalogue.names_language():
+            return
+        self.ctx.catalogue.set_names_language(language)
+        self.toast.emit(
+            f"Showing species names in {language_name(language) if language else 'English'}",
+            None,
+        )
+        self.refresh()
+
     def _own_species(self) -> None:
         from wildlife.ui.own_species import OwnSpeciesDialog
 
@@ -567,8 +625,8 @@ class SettingsPage(QWidget):
         )
         self.refresh()
 
-    def _add_pack(self) -> None:
-        dialog = AddPackDialog(self.ctx, self)
+    def _add_pack(self, region: str | None = None) -> None:
+        dialog = AddPackDialog(self.ctx, self, region)
         if dialog.exec() and dialog.installed_region:
             name = region_name(self.ctx, dialog.installed_region)
             shown = self.ctx.catalogue.region() == dialog.installed_region

@@ -146,6 +146,38 @@ class SpeciesCatalogue:
         with self._db.connection() as conn:
             return [dict(r) for r in repo.packs(conn)]
 
+    # ---- names in a region's own languages (docs/31-local-names-plan.md) ----------
+    def names_language(self) -> str | None:
+        """The language whose names the region shown uses ('fr'), or None for English."""
+        with self._db.connection() as conn:
+            return repo.names_language(conn, repo.current_region(conn))
+
+    def set_names_language(self, language: str | None) -> None:
+        """Show the current region's species in one of its languages (None: English).
+        A species with no name in it keeps its English one."""
+        with self._db.transaction() as conn:
+            region = repo.current_region(conn)
+            repo.set_names_language(conn, region, language)
+            repo.apply_region(conn, region)
+        log.info("Names in %s for %s", language or "English", region)
+        self._events.publish("taxa")
+
+    def local_name_counts(self, region: str) -> dict[str, int]:
+        """How many species the region's pack names in each of its languages."""
+        with self._db.connection() as conn:
+            return repo.local_name_counts(conn, region)
+
+    def has_local_names(self, region: str) -> bool:
+        """False for a pack installed before 1.13.0: it needs updating to have them."""
+        with self._db.connection() as conn:
+            return repo.has_local_names(conn, region)
+
+    def other_name(self, taxon_id: int) -> str | None:
+        """The species' other name: "Robin" when "Rougegorge familier" is shown, and the
+        other way round. None if it has none."""
+        with self._db.connection() as conn:
+            return repo.other_names(conn, (taxon_id,)).get(taxon_id)
+
     # ---- your own species ---------------------------------------------------------
     def add_species(
         self, scientific_name: str, common_name: str | None, category_id: int | None = None

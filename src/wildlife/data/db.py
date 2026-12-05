@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from wildlife.domain.errors import DatabaseError
+from wildlife.domain.names import sort_key
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +55,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
     # thread, close the background threads' connections too; otherwise they'd stay open.
     conn = sqlite3.connect(path, autocommit=True, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    # ORDER BY sort_name(name, language): names in order without capitals or accents
+    conn.create_function("sort_name", 2, sort_key, deterministic=True)
     try:
         for pragma in PRAGMAS:
             conn.execute(pragma)
