@@ -109,7 +109,7 @@ GBIF often has several names in a language for one species, from different sourc
    - Trial builds of France, Belgium, Germany, Spain, Mexico, Brazil, Portugal, Japan, China, Taiwan and Quebec from download 0002116 (no new GBIF download needed).
    - **You:** look at each trial pack's 40 most recorded species, and choose the Spanish/Portuguese rule.
 2. **The app. Done (5 Dec).** Migration, install, the Names choice, the profile and the picker, sorting, scripts, tests. Speed checked with the benchmark.
-3. **Publish the packs.** The packs run, as before. I'll ask before pushing the tag.
+3. **Publish the packs. Done (5 Dec).** The packs run, as before. I'll ask before pushing the tag.
 4. **Release Thicket 1.13.0.** The changelog, README, website and help.
 
 As before, you approve the end of each step.
@@ -194,6 +194,39 @@ The life list takes 62 ms, and searching "rouge" 3 ms.
 **Scripts:** checked in screenshots.
 - Japanese, simplified Chinese (China) and traditional Chinese (Taiwan) show properly in the sightings list, My species and the profile. The calendar shows French names with accents and apostrophes.
 - One small difference: where English names are bold (the sightings list, the picker, the profile's heading), Chinese and Japanese names are in normal weight. Windows' interface font has no Chinese or Japanese letters, and the font Qt borrows them from isn't made bold.
+
+### Step 3 results (5 December)
+
+**Before the run:**
+- **The pack checker** (`scripts/check_species_packs.py`) now checks the names to show. A pack fails if it has a name in a language that isn't its region's, an empty name, or names Thicket didn't keep. The checker also prints each language's share. 2 new tests (865 in all).
+- **Add a region** shows "added: update available" for a pack added before 1.13.0, even when the version is the same. Without it, someone who added a pack from this run in 1.12.1 would see just "added" after updating Thicket, though their pack has no local names.
+- **Thicket 1.12.1 and the new packs:** it installs a pack with `lp` normally and ignores the names. Tried with the trial France pack.
+
+**The run:** the tag `packs-2026-12-2`.
+- It took 1 hour 44 minutes, passed every check, and published 318 packs. The new download's DOI is 10.15468/dl.tzc7nu.
+- `manifest-3.json` lists all 318 packs, all from `packs-2026-12-2` (version 2026-12-05): 3,441,566 species, 226 MB.
+- `manifest-2.json` lists the 97 packs Thicket 1.6.0 knows and `manifest.json` the 51 US packs, as before.
+
+**Checked here:** I downloaded 8 published packs with the app's own code. Each matched its checksum and installed.
+
+| Pack | Species | Names to show |
+|---|---:|---|
+| France | 62,091 | French 8,170 |
+| Belgium | 24,872 | Dutch 13,285, German 10,498, French 5,380 |
+| Norway | 38,812 | Norwegian 7,518 |
+| Japan | 52,637 | Japanese 5,335 |
+| Mexico | 71,867 | Spanish 7,662 |
+| Quebec | 15,710 | French 4,471 |
+| Switzerland | 29,026 | German 11,483, French 5,251, Italian 1,349 |
+| Brazil | 88,424 | Portuguese 10,948 |
+
+- **The counts match the trial.** Only Belgium's Dutch differs, by 2.
+- **Sample names:**
+  - Rougegorge familier (France), Rotkehlchen and Pettirosso (Switzerland), Rødstrupe (Norway).
+  - ハシブトガラス (Large-billed Crow, Japan), Zanate mexicano (Mexico), Geai bleu (Quebec), Bem-te-vi (Brazil).
+  - Each shows its English name as the other name.
+- **Gaps:** the Sika Deer has no Japanese name in its pack, and the Capybara no Portuguese one, so both stay in English.
+- **Speed:** the names add nothing measurable to installing. Into a fresh library with the UK list, Brazil took 16.6 s with them and 16.9 s without (twice each).
 
 ## 6. Not in this plan
 
