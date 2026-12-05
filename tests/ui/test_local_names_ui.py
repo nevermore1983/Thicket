@@ -62,9 +62,9 @@ def test_the_uk_has_no_names_choice(window):
 def test_a_pack_from_before_1_13_is_to_be_updated(window, qtbot):
     ctx = window.ctx
     add_france(ctx)
-    with ctx.db.transaction() as conn:  # as 1.12 left it
+    with ctx.db.transaction() as conn:  # as 1.12 left it, from the pack on offer now
         conn.execute("DELETE FROM taxon_local")
-        conn.execute("UPDATE species_pack SET local_names = 0")
+        conn.execute("UPDATE species_pack SET local_names = 0, version = '2026-10-18'")
     page = window.settings_page
     page.refresh()
     assert names_row(page) is None
@@ -76,7 +76,21 @@ def test_a_pack_from_before_1_13_is_to_be_updated(window, qtbot):
     dialog = AddPackDialog(ctx, window, "fr")
     qtbot.waitUntil(lambda: dialog.picker.chosen() is not None, timeout=10_000)
     assert dialog.picker.chosen().region == "fr" and dialog.add_btn.isEnabled()
+    # the same version 1.12 added, but 1.12 left out its names: so it's an update
+    assert france_row(dialog).endswith("added: update available")
     dialog.reject()
+    with ctx.db.transaction() as conn:  # once updated, it's just added
+        conn.execute("UPDATE species_pack SET local_names = 1")
+    dialog = AddPackDialog(ctx, window)
+    qtbot.waitUntil(lambda: france_row(dialog) is not None, timeout=10_000)
+    assert france_row(dialog).endswith("·  added")
+    dialog.reject()
+
+
+def france_row(dialog) -> str | None:
+    """France's line in Add a region's list (None until the list has come)."""
+    rows = (dialog.picker.list.item(i).text() for i in range(dialog.picker.list.count()))
+    return next((text for text in rows if "France" in text), None)
 
 
 def test_a_region_without_names_in_its_language_says_so(window):

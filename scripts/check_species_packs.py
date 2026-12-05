@@ -26,6 +26,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,7 @@ from ci_report import note, report_failures  # noqa: E402
 
 from wildlife.data.migrate import migrate  # noqa: E402
 from wildlife.data.repositories import taxa  # noqa: E402
+from wildlife.domain.names import name_languages  # noqa: E402
 from wildlife.domain.regions import REGIONS, UK  # noqa: E402
 from wildlife.services.species_catalogue import bundled_catalogue, read_records  # noqa: E402
 
@@ -128,23 +130,44 @@ def check(folder: Path, complete: bool = False, published: Path | None = None) -
                 "WHERE r.region = ? AND c.is_fallback = 1",
                 (*SORTABLE, pack["region"]),
             ).fetchone()
+            stored = conn.execute(
+                "SELECT COUNT(*) FROM taxon_local WHERE region = ?", (pack["region"],)
+            ).fetchone()[0]
         finally:
             conn.close()
         library.unlink()
         unnamed = sum(1 for r in records if not r.get("c"))
         local = sum(1 for r in records if r.get("ln"))
         n = len(records)
+        problems += _shown_names(pack, records, stored)
+        shown = Counter(code for r in records for code in r.get("lp", {}))
         print(
             f"{pack['name']:<22} {n:>7,} species  {added:>7,} new, {n - added:>6,} linked to UK ones  "
             f"other {other / n:5.1%} (animals, plants, fungi {unsorted / n:4.1%})  "
             f"no English name {unnamed / n:5.1%}  local names {local / n:5.1%}  "
             f"installed in {seconds:4.1f} s"
+            + "".join(f"  names in {code} {k / n:5.1%}" for code, k in sorted(shown.items()))
         )
         if unsorted / n > MAX_UNSORTED:
             problems.append(
                 f"{pack['file']}: {unsorted / n:.1%} of its animals, plants and fungi in 'Other'"
             )
     shutil.rmtree(work, ignore_errors=True)
+    return problems
+
+
+def _shown_names(pack: dict, records: list[dict], stored: int) -> list[str]:
+    """Problems with the names to show in the region's languages ("lp", docs/31): only
+    its own languages, never an empty name, and Thicket must have kept them."""
+    problems = []
+    languages = set(name_languages(pack["region"]))
+    shown = [(code, name) for r in records for code, name in r.get("lp", {}).items()]
+    if stray := sorted({code for code, _ in shown} - languages):
+        problems.append(f"{pack['file']}: names to show in {', '.join(stray)}, not its languages")
+    if any(not isinstance(name, str) or not name.strip() for _, name in shown):
+        problems.append(f"{pack['file']}: an empty name to show")
+    if shown and not stored:
+        problems.append(f"{pack['file']}: Thicket kept none of its names to show")
     return problems
 
 

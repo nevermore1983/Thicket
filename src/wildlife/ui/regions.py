@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from wildlife.context import AppContext
 from wildlife.domain.errors import WildlifeError
+from wildlife.domain.names import name_languages
 from wildlife.domain.regions import GROUPS, group_of, means_the_uk, region_matches
 from wildlife.services.species_packs import Pack
 from wildlife.ui.components.visuals import plural
@@ -51,6 +52,15 @@ def describe(pack: Pack) -> str:
         else f"{max(1, round(pack.bytes / 1e3))} KB"
     )
     return f"{pack.name}  ·  {pack.species:,} species  ·  {size}"
+
+
+def installed_version(pack: dict) -> str:
+    """An installed pack's version, or "" (so the one on offer is an update) for one
+    added before 1.13.0 in a region with names in its own languages: it has none of
+    them, and updating brings them (docs/31)."""
+    if name_languages(pack["region"]) and not pack["local_names"]:
+        return ""
+    return pack["version"]
 
 
 def problem_text(exc: BaseException) -> str:
@@ -266,7 +276,7 @@ class AddPackDialog(QDialog):
     def _show(self, packs: list[Pack]) -> None:
         self._ready = f"{plural(len(packs), 'region')}. Choose one, then Download and add."
         self._say(self._ready)
-        installed = {p["region"]: p["version"] for p in self.ctx.catalogue.packs()}
+        installed = {p["region"]: installed_version(p) for p in self.ctx.catalogue.packs()}
         self.picker.set_packs(packs, installed)
         if self._suggested:
             self.picker.suggest([self._suggested])
