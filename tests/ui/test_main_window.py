@@ -2,12 +2,13 @@
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QWidget
 
 from helpers import TODAY, taxon_id
 from wildlife.config.settings import Theme
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import PlaceDraft, SightingDraft
+from wildlife.ui.components.common import PathLabel
 from wildlife.ui.main_window import NAV
 from wildlife.ui.panels.place_editor import PlaceEditor
 from wildlife.ui.panels.sighting_detail import SightingDetail
@@ -65,6 +66,27 @@ def test_pages_are_narrow_enough_for_the_sidebar_to_collapse(window):
     for i in range(window.pages.count()):
         page = window.pages.widget(i)
         assert page.minimumSizeHint().width() <= 671, type(page).__name__
+
+
+def test_a_long_folder_path_doesnt_widen_settings(window, tmp_path, qtbot):
+    """A page that scrolls passes the test above whatever its content: what scrolls must
+    fit too. A long backup folder (a deep OneDrive folder, say) once made Settings
+    1,100 px wide, cutting off every button on the right."""
+    deep = tmp_path / "OneDrive - A Long Company Name Ltd" / ("Documents " * 8).strip() / "Backups"
+    window.ctx.settings.update(backup_folder=str(deep))
+    window.go("settings")
+    page = window.settings_page
+    page.refresh()
+    (body,) = [w for w in page.findChildren(QWidget, "PageBody") if w.isVisibleTo(page)]
+    assert body.minimumSizeHint().width() <= 671
+    shown = str(window.ctx.backup.folder())  # "...\Backups\Thicket Backups"
+    (label,) = [p for p in page.findChildren(PathLabel) if p.path() == shown][-1:]
+    label.resize(200, label.height())
+    assert "…" in label.text() and label.toolTip() == shown  # shortened, all in its tooltip
+    assert label.accessibleName() == shown
+    (copy,) = label.actions()
+    copy.trigger()
+    assert QApplication.clipboard().text() == shown
 
 
 def test_sidebar_collapses_when_narrow(window):

@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 import shiboken6
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -203,6 +204,57 @@ class Callout(QFrame):
 
     def set_text(self, text: str) -> None:
         self._label.setText(text)
+
+
+class PathLabel(QLabel):
+    """A file or folder path that fits the room it has: shortened in the middle when it
+    must be ("C:\\Users\\…\\Thicket Backups"), so a long path never makes its page wider
+    than the window. The whole path is in its tooltip and what screen readers read, and
+    right-click → Copy path copies it."""
+
+    SHORTEST = 120  # px: how narrow it may get before the page has to scroll sideways
+    WIDEST = 360  # px: the most it asks for, so the text beside it keeps its room
+
+    def __init__(self, path: str) -> None:
+        super().__init__(path)
+        self._path = path
+        self.setToolTip(path)
+        self.setAccessibleName(path)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+        copy = QAction("Copy path", self)
+        copy.triggered.connect(lambda: QGuiApplication.clipboard().setText(self._path))
+        self.addAction(copy)
+
+    def path(self) -> str:
+        return self._path
+
+    def sizeHint(self) -> QSize:
+        """As wide as the whole path, up to WIDEST."""
+        margins = self.contentsMargins()
+        width = self.fontMetrics().horizontalAdvance(self._path) + margins.left() + margins.right()
+        return QSize(min(width + 2, self.WIDEST), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(
+            min(self.SHORTEST, self.sizeHint().width()), super().minimumSizeHint().height()
+        )
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:  # a theme can change the font
+            self.updateGeometry()
+            self._fit()
+
+    def _fit(self) -> None:
+        shown = self.fontMetrics().elidedText(
+            self._path, Qt.TextElideMode.ElideMiddle, self.contentsRect().width()
+        )
+        if shown != self.text():
+            self.setText(shown)
 
 
 class Page(QWidget):

@@ -32,7 +32,7 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.names import language_name, name_languages
 from wildlife.feedback import form_url
 from wildlife.services.import_history import SOURCE_NAMES
-from wildlife.ui.components.common import Callout, Page, Segmented, button
+from wildlife.ui.components.common import Callout, Page, PathLabel, Segmented, button
 from wildlife.ui.components.visuals import fmt_date, plural
 from wildlife.ui.regions import AddPackDialog, region_name
 from wildlife.ui.theme.manager import ThemeManager
@@ -219,9 +219,8 @@ class SettingsPage(QWidget):
         open_bin.setEnabled(bool(binned or loose_photos))
         empty_bin = _pair(open_bin, button("Empty now", "secondary", None, None, self._empty_bin))
         empty_bin.setEnabled(bool(binned or loose_photos))
-        folder = QLabel(str(ctx.paths.root))
+        folder = PathLabel(str(ctx.paths.root))
         folder.setProperty("role", "muted")
-        folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         data_rows: list[QWidget] = []
         if ctx.paths.is_cloud_synced():
             data_rows.append(
@@ -368,9 +367,8 @@ class SettingsPage(QWidget):
                     "warning",
                 )
             )
-        where = QLabel(str(ctx.backup.folder()))
+        where = PathLabel(str(ctx.backup.folder()))
         where.setProperty("role", "muted")
-        where.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         change = button("Change…", "secondary", "folder", theme, self._choose_folder)
         rows.append(
             _row(
