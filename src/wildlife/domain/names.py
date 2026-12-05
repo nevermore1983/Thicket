@@ -97,6 +97,7 @@ LANGUAGE_NAMES = {
 }
 # GBIF's three codes for Norwegian: packs give one name, under "no"
 NORWEGIAN = ("no", "nb", "nn")
+TRADITIONAL_CHINESE = frozenset({"tw", "hk", "mo"})  # the rest write simplified characters
 
 
 def language_name(code: str) -> str:
@@ -112,6 +113,21 @@ def name_languages(region: str) -> tuple[str, ...]:
         return ()
     codes = ("no" if code in NORWEGIAN else code for code in found.languages)
     return tuple(dict.fromkeys(codes))
+
+
+def cjk_script(region: str | None, language: str | None) -> str | None:
+    """The Chinese, Japanese or Korean writing on screen, if any, with a region's names
+    shown in `language` (None: English, beside the other name in the region's first
+    language, as in the profile): "ja", "ko", "zh-Hant" (traditional characters: Taiwan,
+    Hong Kong, Macao) or "zh-Hans" (simplified: China, Singapore, Malaysia). None for
+    Malaysia's species in Malay, and for a region with none of them."""
+    languages = name_languages(region) if region else ()
+    code = language or next(iter(languages), None)
+    if code in ("ja", "ko"):
+        return code
+    if code == "zh":
+        return "zh-Hant" if region in TRADITIONAL_CHINESE else "zh-Hans"
+    return None
 
 
 # ---- sorting names ---------------------------------------------------------------------

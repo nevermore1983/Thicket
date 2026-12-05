@@ -134,3 +134,59 @@ def test_my_species_sorts_names_without_accents(window):
     page.refresh()
     names = [page.table.item(r, 0).text() for r in range(page.table.rowCount())]
     assert names == ["Étourneau sansonnet", "Renard roux", "Rougegorge familier"]
+
+
+def drawn_in(text: str, font) -> list[tuple[str, bool]]:
+    """The fonts Qt really draws `text` in (its fallbacks included), and whether bold."""
+    from PySide6.QtGui import QFont, QTextLayout
+
+    layout = QTextLayout(text, font)
+    layout.beginLayout()
+    layout.createLine()
+    layout.endLayout()
+    return [
+        (run.rawFont().familyName(), run.rawFont().weight() >= QFont.Weight.Bold)
+        for run in layout.glyphRuns()
+    ]
+
+
+def test_chinese_and_japanese_names_are_drawn_in_their_own_fonts_in_bold(window, qtbot):
+    from PySide6.QtGui import QFont, QFontDatabase
+    from PySide6.QtWidgets import QApplication
+
+    ctx, app = window.ctx, QApplication.instance()
+    installed = set(QFontDatabase.families())  # Windows has these fonts; elsewhere, not
+
+    def shows(region, language, name, font):
+        sika = {
+            "k": "gbif:2440954",
+            "r": "species",
+            "s": "Cervus nippon",
+            "c": "Sika Deer",
+            "lp": {language: name},
+            "l": ["Animalia", "Chordata", "Mammalia", "Artiodactyla", "Cervidae"],
+            "pr": 900,
+        }
+        ctx.catalogue.install_pack([*FRANCE, sika], region=region, name=region, version="test")
+        ctx.catalogue.set_region(region)
+        ctx.catalogue.set_names_language(language)
+        qtbot.waitUntil(lambda: app.font().families()[2] == font, timeout=2000)
+        assert f'"{font}"' in app.styleSheet()
+        assert app.font().hintingPreference() == QFont.HintingPreference.PreferNoHinting
+        if font in installed:
+            bold = QFont(app.font())
+            bold.setBold(True)
+            # its name, and 鹿 ("deer"), which Chinese and Japanese both write
+            assert drawn_in(name, bold) == drawn_in("鹿", bold) == [(font, True)]
+
+    shows("jp", "ja", "ニホンジカ", "Yu Gothic UI")
+    families = app.font().families()
+    assert families.index("Yu Gothic UI") < families.index("Microsoft YaHei UI")
+    # Taiwan next: 鹿 now in the traditional Chinese font, not the Japanese one Qt had
+    # already chosen for it
+    shows("tw", "zh", "梅花鹿", "Microsoft JhengHei UI")
+    # Back to France: the interface font as it always was
+    add_france(ctx)
+    qtbot.waitUntil(lambda: "Yu Gothic UI" not in app.font().families(), timeout=2000)
+    assert app.font().hintingPreference() == QFont.HintingPreference.PreferDefaultHinting
+    assert "Yu Gothic UI" not in app.styleSheet()

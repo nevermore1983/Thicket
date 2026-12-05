@@ -1,7 +1,13 @@
 """Species names in a region's languages (docs/31-local-names-plan.md): the languages'
 names, and the order names sort in."""
 
-from wildlife.domain.names import LANGUAGE_NAMES, language_name, name_languages, sort_key
+from wildlife.domain.names import (
+    LANGUAGE_NAMES,
+    cjk_script,
+    language_name,
+    name_languages,
+    sort_key,
+)
 from wildlife.domain.regions import REGIONS
 
 
@@ -66,3 +72,16 @@ def test_every_regions_languages_have_names():
     assert name_languages("uk") == () and name_languages("us-ca") == ()
     assert name_languages("xx-new") == ()  # a region this version doesn't know
     assert language_name("fr") == "French" and language_name("mi") == "Māori"
+
+
+def test_the_chinese_japanese_or_korean_on_screen():
+    assert cjk_script("jp", "ja") == "ja" and cjk_script("kr", "ko") == "ko"
+    assert cjk_script("cn", "zh") == "zh-Hans" and cjk_script("sg", "zh") == "zh-Hans"
+    for region in ("tw", "hk", "mo"):
+        assert cjk_script(region, "zh") == "zh-Hant"  # traditional characters
+    # English names shown: the other name beside them is in the region's first language
+    assert cjk_script("jp", None) == "ja" and cjk_script("mo", None) == "zh-Hant"
+    assert cjk_script("my", None) is None  # Malay first
+    assert cjk_script("my", "ms") is None and cjk_script("mo", "pt") is None
+    assert cjk_script("fr", "fr") is None and cjk_script("uk", None) is None
+    assert cjk_script(None, None) is None and cjk_script("xx-new", None) is None

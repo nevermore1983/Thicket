@@ -7,12 +7,12 @@ purpose: the prototype taught us that generic names like "empty" collide.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PySide6.QtGui import QColor, QPalette
 
 from wildlife.ui.theme.tokens import (
     FONT_DISPLAY,
-    FONT_FALLBACK,
-    FONT_UI,
     RADIUS_LG,
     RADIUS_MD,
     RADIUS_SM,
@@ -21,6 +21,7 @@ from wildlife.ui.theme.tokens import (
     SIZE_SMALL,
     SIZE_TITLE,
     Tokens,
+    font_families,
 )
 
 
@@ -52,8 +53,9 @@ def build_palette(t: Tokens) -> QPalette:
     return p
 
 
-def build_qss(t: Tokens) -> str:
-    fonts = f'"{FONT_UI}", "{FONT_FALLBACK}"'
+def build_qss(t: Tokens, families: Sequence[str] | None = None) -> str:
+    """`families`: the interface font and its fallbacks (tokens.font_families)."""
+    fonts = ", ".join(f'"{f}"' for f in families or font_families())
     return f"""
 * {{ font-family: {fonts}; font-size: {SIZE_BODY}px; }}
 QMainWindow, QWidget#Page, QScrollArea#PageScroll, QWidget#PageBody {{ background: {t.bg}; }}

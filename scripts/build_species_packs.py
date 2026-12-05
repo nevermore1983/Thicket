@@ -62,6 +62,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from wildlife.data.repositories.taxa import binomial_of, same_species_word  # noqa: E402
+from wildlife.domain.names import TRADITIONAL_CHINESE  # noqa: E402
 from wildlife.domain.regions import (  # noqa: E402  (one list of regions, shared with the app)
     AFRICA,
     ANTARCTICA,
@@ -408,7 +409,6 @@ NOT_LATIN = frozenset(
     }
 )
 NO_SPACES = frozenset({"zh", "ja"})  # written without spaces: one is a mistake ("美 丽沙鳅")
-TRADITIONAL_CHINESE = frozenset({"tw", "hk", "mo"})  # the rest write simplified characters
 NORWEGIAN = ("no", "nb", "nn")  # GBIF's three codes for Norwegian: one choice, "no"
 # Another name in brackets after a Chinese or Japanese one: Taiwan's give the mainland's
 # (白頭翁〔白頭鵯〕), Japanese fish names an older one (ヒナハゼ（イチマツハゼ）)

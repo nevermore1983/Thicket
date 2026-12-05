@@ -25,6 +25,7 @@ from wildlife.domain.dates import DateQuery
 from wildlife.domain.errors import BackupError, NotFoundError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
+from wildlife.domain.names import cjk_script
 from wildlife.ui.components.common import button
 from wildlife.ui.components.side_panel import SidePanel
 from wildlife.ui.components.toast import ToastHost
@@ -91,6 +92,7 @@ class MainWindow(PanelActions, QMainWindow):
     def __init__(self, ctx: AppContext, theme: ThemeManager) -> None:
         super().__init__()
         self.ctx, self.theme = ctx, theme
+        self._follow_region_script()  # before anything is built: no restyling later
         self.setWindowTitle("Thicket")
         self.setMinimumSize(1024, 640)
         root = QWidget()
@@ -384,6 +386,11 @@ class MainWindow(PanelActions, QMainWindow):
         self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search.selectAll()
 
+    def _follow_region_script(self) -> None:
+        """Chinese, Japanese and Korean names in the region's own font (ThemeManager.set_script)."""
+        catalogue = self.ctx.catalogue
+        self.theme.set_script(cjk_script(catalogue.region(), catalogue.names_language()))
+
     def _on_data_changed(self, topic: str, _ids: tuple) -> None:
         """Refresh the visible page straight after the change; mark the others to refresh
         when next shown. The refresh waits for the next turn of the event loop, so the
@@ -400,6 +407,8 @@ class MainWindow(PanelActions, QMainWindow):
             self.map_page.places_changed()
         if topic == "settings":
             self.map_page.settings_changed()
+        if topic == "taxa":  # perhaps another region, or its names in another language
+            self._follow_region_script()
         view = self.panel.current()
         reload_on = {
             SightingDetail: ("sightings", "taxa"),

@@ -26,3 +26,14 @@ def test_scientific_names_use_the_bundled_font(qapp):
     font = QFont(FONT_SCI)
     font.setItalic(True)
     assert QFontInfo(font).family() == FONT_SCI  # not a fallback like Georgia
+
+
+def test_chinese_japanese_and_korean_fonts_only_where_the_region_writes_them():
+    from wildlife.ui.theme.tokens import CJK_FONTS, FONT_FALLBACK, FONT_UI, font_families
+
+    assert font_families() == font_families(None) == [FONT_UI, FONT_FALLBACK]
+    japanese = font_families("ja")
+    assert japanese[:3] == [FONT_UI, FONT_FALLBACK, "Yu Gothic UI"]  # its own first
+    assert sorted(japanese[2:]) == sorted(CJK_FONTS.values())  # then the others
+    assert font_families("zh-Hant")[2] == "Microsoft JhengHei UI"
+    assert font_families("zh-Hans")[2] == "Microsoft YaHei UI"
