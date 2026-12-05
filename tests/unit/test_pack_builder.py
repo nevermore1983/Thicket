@@ -173,6 +173,180 @@ def test_local_names_for_search():
     assert local_names(by_language, (), set()) == []  # Gibraltar: English only
 
 
+def test_a_local_name_is_tidied_but_otherwise_kept_as_written():
+    from build_species_packs import tidy_local
+
+    assert tidy_local("rougegorge familier") == "Rougegorge familier"
+    assert tidy_local("  Merle   noir ") == "Merle noir"
+    assert tidy_local("Rotkehlchen") == "Rotkehlchen"
+    for bad in ("pombo-doméstico / pombo-das-rochas", "Igel (Tier)", "Ab, Cd", "", "x" * 61):
+        assert tidy_local(bad) is None
+    # no l-for-I fix, unlike English: these are real words
+    assert tidy_local("lelek") == "Lelek" and tidy_local("llinos") == "Llinos"
+    # another name in brackets after a Chinese or Japanese one is left out
+    assert tidy_local("白頭翁〔白頭鵯〕") == "白頭翁"
+    assert tidy_local("ヒナハゼ（イチマツハゼ）") == "ヒナハゼ"
+
+
+def test_a_name_must_be_written_the_way_the_region_writes_its_language():
+    from build_species_packs import fits_script
+
+    assert fits_script("Rougegorge familier", "fr", "fr")
+    assert not fits_script("Da xióngmāo", "zh", "cn")  # Chinese in Latin letters
+    assert not fits_script("藤黄檀 Teng Huang Tan", "zh", "cn")  # ... or partly
+    assert not fits_script("Shijūkara", "ja", "jp")
+    assert not fits_script("Itokake Ho’okagi-haze", "ja", "jp")
+    assert fits_script("シジュウカラ", "ja", "jp")
+    assert not fits_script("美 丽沙鳅", "zh", "cn")  # Chinese has no spaces
+    assert fits_script("原鸽", "zh", "cn") and not fits_script("原鸽", "zh", "tw")  # simplified
+    assert fits_script("原鴿", "zh", "tw") and not fits_script("原鴿", "zh", "cn")  # traditional
+    assert fits_script("原鴿", "zh", "hk") and fits_script("原鸽", "zh", "sg")
+    # simplified, with characters outside the mainland's old character set (GB2312)
+    assert fits_script("白鹡鸰", "zh", "cn") and fits_script("小䴙䴘", "zh", "cn")
+    assert not fits_script("白鹡鸰", "zh", "tw") and fits_script("白鶺鴒", "zh", "tw")
+    assert fits_script("家麻雀", "zh", "cn") and fits_script("家麻雀", "zh", "tw")  # both
+
+
+def test_the_local_name_most_sources_agree_on_is_shown():
+    from build_species_packs import preferred_local
+
+    hedgehog = [
+        Candidate("Hérisson", "A red list"),
+        Candidate("hérisson d'Europe", "A habitats list"),
+        Candidate("Hérisson d'Europe", "Belgian Species List"),
+        Candidate("Hérisson D'Europe", "A third list"),
+    ]
+    # three sources, capitals not counting; shown as most of them spell it
+    assert preferred_local(hedgehog, "fr", "fr", False) == "Hérisson d'Europe"
+    # one source listing a name twice is still one source
+    twice = [
+        Candidate("Aaa", "X"),
+        Candidate("Aaa", "X"),
+        Candidate("Bbb", "Y"),
+        Candidate("Bbb", "Z"),
+    ]
+    assert preferred_local(twice, "fr", "fr", False) == "Bbb"
+    # a tie goes to a national list, then the IOC list, then the name listed most often,
+    # then the first found
+    tie = [
+        Candidate("Igel", "A red list"),
+        Candidate("Braunbrustigel", "Taxon list of animals with German names, 2021"),
+        Candidate("Westigel", "Multilingual IOC World Bird List, v11.2"),
+    ]
+    assert preferred_local(tie, "de", "de", False) == "Braunbrustigel"
+    assert preferred_local(tie[::2], "de", "de", False) == "Westigel"
+    other = [tie[0], Candidate("Ostigel", "Another list")]
+    assert preferred_local(other, "de", "de", False) == "Igel"
+    minnow = [Candidate(n, src) for src in ("A", "B") for n in ("Amarante", "Vairon", "Vairon")]
+    assert preferred_local(minnow, "fr", "fr", False) == "Vairon"
+    assert preferred_local([Candidate("Igel / Stachelschwein", "A")], "de", "de", False) is None
+    assert preferred_local([], "de", "de", False) is None
+
+
+def test_birds_take_the_ioc_lists_local_name_first_if_chosen():
+    from build_species_packs import preferred_local
+
+    sparrow = [
+        Candidate("Gorrión casero", "A list from Mexico"),
+        Candidate("Gorrión casero", "A list from Argentina"),
+        Candidate("Gorrión común", "Multilingual IOC World Bird List, v11.2"),
+    ]
+    assert preferred_local(sparrow, "es", "es", True) == "Gorrión común"
+    assert preferred_local(sparrow, "es", "mx", True, ioc_first=False) == "Gorrión casero"
+    assert preferred_local(sparrow, "es", "es", False) == "Gorrión casero"  # not a bird
+
+
+def test_latin_americas_spanish_bird_names_are_the_ones_most_sources_agree_on():
+    from build_species_packs import AGREED_FIRST, latin_american_countries, local_preferred
+
+    sparrow = {
+        "es": [
+            Candidate("Gorrión casero", "A list from Mexico"),
+            Candidate("Gorrión casero", "A list from Argentina"),
+            Candidate("Gorrión común", "Multilingual IOC World Bird List, v11.2"),
+        ],
+        "pt": [Candidate("Pardal", "Multilingual IOC World Bird List, v11.2")],
+    }
+    mexico = next(a for a in latin_american_countries() if a.region == "mx")
+    agreed = AGREED_FIRST.get(mexico.group, frozenset())
+    assert local_preferred(sparrow, ("es",), "mx", True, None, agreed) == {"es": "Gorrión casero"}
+    assert local_preferred(sparrow, ("es",), "es", True) == {"es": "Gorrión común"}  # Spain
+    assert agreed == {"es"}  # Portuguese and the rest take the IOC list's, as in Brazil
+
+
+def test_capitals_follow_how_the_language_writes_its_names():
+    from build_species_packs import case_votes, fix_capitals
+
+    # Names with every word capitalised ("Mirlo Común") say nothing about ordinary words
+    written = {
+        "es": [
+            *("Gorrión casero", "Garza real", "Pinzón azul", "Correlimos de Baird"),
+            *("Mirlo Común", "Jilguero Europeo"),
+        ],
+        "fr": [
+            *("Bernache du Canada", "Grue du Canada", "Pruche du Canada", "Bernache du canada"),
+            *("Sapin pectiné", "Prêle des Eaux", "Merle noir"),
+        ],
+        "nl": ["Grote Canadese gans", "Kleine Canadese gans", "Grauwe gans"],
+    }
+    votes = case_votes([{lang: [Candidate(n, "A") for n in ns] for lang, ns in written.items()}])
+    # ordinary words: small, as the language writes them, even ones no name shows
+    assert fix_capitals("Mirlo Común", "es", votes) == "Mirlo común"
+    assert fix_capitals("Serín Verdecillo", "es", votes) == "Serín verdecillo"
+    assert fix_capitals("Pinzón Azul de Gran Canaria", "es", votes) == "Pinzón azul de Gran Canaria"
+    assert fix_capitals("Correlimos de Baird", "es", votes) == "Correlimos de Baird"
+    assert fix_capitals("Grote Canadese Gans", "nl", votes) == "Grote Canadese gans"
+    # places and people after "de", "du": capitals when names clearly write them so
+    assert fix_capitals("Grue du canada", "fr", votes) == "Grue du Canada"
+    assert fix_capitals("Prêle des eaux", "fr", votes) == "Prêle des eaux"  # only one says Eaux
+    assert fix_capitals("Buis de sapin", "fr", votes) == "Buis de sapin"  # "Sapin pectiné"
+    # left as written
+    assert fix_capitals("Grand Cormoran", "fr", votes, is_bird=True) == "Grand Cormoran"  # CINFO
+    assert fix_capitals("Busard Saint-Martin", "fr", votes) == "Busard Saint-Martin"
+    assert fix_capitals("Großer Brachvogel", "de", votes) == "Großer Brachvogel"
+    assert fix_capitals("La Grande Sauterelle verte", "fr", votes) == "La Grande Sauterelle verte"
+    assert fix_capitals("Mirlo Común", "it", votes) == "Mirlo Común"  # no names to go by
+
+
+def test_a_packs_shown_local_names_one_per_language():
+    from build_species_packs import local_preferred
+
+    belgium = {
+        "fr": [Candidate("Rougegorge familier", "Belgian Species List")],
+        "nl": [Candidate("Roodborst", "Belgian Species List")],
+        "de": [Candidate("Robin", "A list")],  # Latin letters are fine for German
+    }
+    assert local_preferred(belgium, ("fr", "nl", "de"), "be", True) == {
+        "fr": "Rougegorge familier",
+        "nl": "Roodborst",
+        "de": "Robin",
+    }
+    assert local_preferred(belgium, ("fr", "nl"), "be", True) == {
+        "fr": "Rougegorge familier",
+        "nl": "Roodborst",
+    }
+    assert local_preferred({}, ("fr",), "fr", True) == {}
+    # Norwegian's three codes give one name, under "no"
+    norway = {
+        "nb": [Candidate("Rødstrupe", "A")],
+        "nn": [Candidate("Raudstrupe", "B")],
+        "no": [Candidate("Rødstrupe", "C")],
+    }
+    assert local_preferred(norway, ("no", "nb", "nn"), "no", True) == {"no": "Rødstrupe"}
+    # Chinese in the region's own script; Latin letters left out
+    pigeon = {"zh": [Candidate("Yuan ge", "A"), Candidate("原鸽", "B"), Candidate("原鴿", "C")]}
+    assert local_preferred(pigeon, ("zh",), "cn", True) == {"zh": "原鸽"}
+    assert local_preferred(pigeon, ("zh",), "tw", True) == {"zh": "原鴿"}
+    assert local_preferred({"zh": [Candidate("Yuan ge", "A")]}, ("zh",), "cn", True) == {}
+    # a language with no name of its own takes one from the species' older names
+    wigeon = {"nl": [Candidate("Smient", "A")]}
+    older = {"fr": [Candidate("Canard siffleur", "A")], "nl": [Candidate("Fluiteend", "B")]}
+    assert local_preferred(wigeon, ("fr", "nl"), "be", True, older) == {
+        "fr": "Canard siffleur",
+        "nl": "Smient",
+    }
+
+
 def test_a_european_record_carries_its_local_names(tmp_path):
     from build_species_packs import EUROPE_NAMES, write_manifests
 
@@ -184,6 +358,12 @@ def test_a_european_record_carries_its_local_names(tmp_path):
     }
     rec = record(2492546, 50, taxon, [], [], EUROPE_NAMES, "Black Redstart", ["Rougequeue noir"])
     assert rec["c"] == "Black Redstart" and rec["ln"] == ["Rougequeue noir"]
+    assert "lp" not in rec  # no name to show: no field
+    shown = {"fr": "Rougequeue noir"}
+    rec = record(
+        2492546, 50, taxon, [], [], EUROPE_NAMES, "Black Redstart", ["Rougequeue noir"], shown
+    )
+    assert rec["lp"] == {"fr": "Rougequeue noir"}
     # Three lists, each with only the regions its versions know
     packs = [{"region": r} for r in ("fr", "tr", "us-oh", "ca-on", "au-tas", "nz")]
     write_manifests(tmp_path, {"format": 1, "packs": packs})

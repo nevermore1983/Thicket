@@ -53,28 +53,40 @@ GBIF often has several names in a language for one species, from different sourc
 - "Rougegorge": 1 source (the IUCN Red List).
 
 **The rule** is the one English names already use (docs/28 step 2), per language:
-1. The name most sources agree on. Capitals don't matter for counting: "merle noir" and "Merle noir" are one name.
-2. Ties go to the most trusted source:
+1. **Birds take the IOC multilingual list's name**, as their English names do. The exception is Spanish in Latin America and the Caribbean (your choice in step 1, below).
+2. Otherwise, **the name most sources agree on**. Capitals don't matter for counting: "merle noir" and "Merle noir" are one name.
+3. Ties go to the most trusted source:
    - **national lists first** (Sweden's Dyntaxa, Germany's animal list, Belgium's list, Brazil's flora);
    - **then the IOC multilingual bird list;**
-   - **then everything else.**
-3. Names are tidied as English ones are. Lists like "pombo-doméstico / pombo-das-rochas" and notes in brackets are left out. The first letter is a capital: "Rougegorge familier".
+   - **then everything else;**
+   - **then the name listed most often.** For the Minnow, two sources list 18 French names each. "Vairon" appears six times, "Amarante" twice.
+4. **Names are tidied.**
+   - Lists like "pombo-doméstico / pombo-das-rochas" and notes in brackets are left out.
+   - The first letter is a capital: "Rougegorge familier".
+5. **Capitals as the language writes them** (step 1 found many names copied in Title Case):
+   - Ordinary words are written small when the language's names write them small: "Mirlo Común" (the IOC list's Spanish) becomes "Mirlo común". This is measured: careful writers put them small 95–100% of the time in Spanish, Portuguese, Catalan, Dutch and French.
+   - Places and people after "de", "du" or "van" get a capital when names clearly write them so, and no name starts with that word: "Bernache du canada" becomes "Bernache du Canada", but "Buis de sapin" stays.
+   - Left as written: German nouns ("Großer Brachvogel"), French bird names, which follow CINFO's list ("Grand Cormoran"), and words with a capital inside ("Busard Saint-Martin", "IJsvogel").
+6. **A species with no name in a language takes one from its older scientific names**, if only the genus changed: the Wigeon's French, Dutch and Japanese names are under *Anas penelope*. Synonyms that change the species' own word are left out: GBIF lists the Edible Frog's *Rana esculenta* under the Pool Frog.
 
 **Particular cases:**
-- **Chinese** has one language code for both scripts. Thicket can tell them apart: simplified names fit the mainland character set (GB2312), and traditional ones fit Taiwan's and Hong Kong's (Big5).
-  - China, Singapore and Malaysia get simplified: 原鸽.
-  - Taiwan, Hong Kong and Macao get traditional: 原鴿.
-  - Chinese and Japanese "names" written in Latin letters ("Da xióngmāo", from the IUCN list) are left out.
+- **Chinese** has one language code for both scripts. Thicket tells them apart with two character sets: Taiwan's and Hong Kong's (Big5) and the mainland's older one (GB2312).
+  - China, Singapore and Malaysia get simplified names: no character that only traditional Chinese uses (in Big5 but not GB2312). 原鸽, and also 白鹡鸰 and 小䴙䴘, whose bird characters are newer than GB2312.
+  - Taiwan, Hong Kong and Macao get traditional names, which fit Big5: 原鴿.
+  - Taiwan's names come with the mainland's in brackets: 白頭翁〔白頭鵯〕. The bracket is left out, as are Japanese fish names' older names: ヒナハゼ（イチマツハゼ）.
+  - Chinese and Japanese "names" with Latin letters ("Da xióngmāo", "藤黄檀 Teng Huang Tan") or spaces ("美 丽沙鳅") are left out.
 - **Spanish and Portuguese** differ between Europe and the Americas: Spain says "Gorrión común" and much of Latin America "Gorrión casero".
   - GBIF records the country for only 3–7% of names, so country alone can't decide.
-  - Step 1's trial compares Spain with Mexico and Portugal with Brazil. You then choose the rule.
-  - The IOC list's Spanish bird names, which follow Spain's, are one option for everywhere.
+  - **Your choice (5 Dec):**
+    - Spanish in Latin America and the Caribbean takes the name most sources agree on: Mexico gets "Zopilote aura", "Gorrión casero" and "Golondrina tijereta".
+    - Everywhere else, birds take the IOC list's names, which for Spanish are Spain's: "Golondrina común".
+  - Portuguese is the same either way: no bird differs in Portugal, and one in Brazil.
 - **Norwegian** has three codes in GBIF (no, nb, nn). They're offered as one choice, "Norwegian".
 
 **The pack format:** a new field `lp`, one name per language: `{"fr": "Rougegorge familier"}`.
 - The `ln` names stay as they are, for searching.
 - Older Thicket versions ignore the new field.
-- Packs grow a little; step 1 measures by how much.
+- Packs grow by 0.4–3%, and Belgium, with three languages, by 9% (step 1).
 
 ## 4. In the app
 
@@ -92,7 +104,7 @@ GBIF often has several names in a language for one species, from different sourc
 
 ## 5. Steps
 
-1. **The builder and a trial.**
+1. **The builder and a trial. Done (5 Dec).**
    - One name per language (section 3), with tests on made-up data.
    - Trial builds of France, Belgium, Germany, Spain, Mexico, Brazil, Portugal, Japan, China, Taiwan and Quebec from download 0002116 (no new GBIF download needed).
    - **You:** look at each trial pack's 40 most recorded species, and choose the Spanish/Portuguese rule.
@@ -101,6 +113,41 @@ GBIF often has several names in a language for one species, from different sourc
 4. **Release Thicket 1.13.0.** The changelog, README, website and help.
 
 As before, you approve the end of each step.
+
+### Step 1 results (5 December)
+
+**The builder** (`scripts/build_species_packs.py`) writes `lp` with the rule in section 3. It has 7 new tests on made-up data (41 in the file).
+
+**The trial:** 11 packs built from download 0002116. Apart from `lp`, every record is the same as in the published packs (Japan's has 4 record counts one apart, from GBIF's live lookups). With the final rule:
+
+| Pack | Species with a name | Share of records | Pack size |
+|---|---:|---:|---:|
+| France | 8,170 | 86% | +1.4% |
+| Belgium | Dutch 13,287, German 10,498, French 5,380 | 97%, 95%, 91% | +8.7% |
+| Germany | 14,726 | 92% | +3.0% |
+| Quebec | 4,471 | 98% | +2.7% |
+| Spain | Spanish 3,902, Catalan 1,637 | 78%, 64% | +1.2% |
+| Portugal | 2,503 | 77% | +0.9% |
+| Mexico | 7,662 | 71% | +1.3% |
+| Brazil | 10,948 | 69% | +1.4% |
+| Japan | 5,335 | 35% | +1.2% |
+| China | 2,528 | 43% | +0.5% |
+| Taiwan | 850 | 72% | +0.4% |
+
+Spain also has Basque (380 species) and Galician (25), but almost none of the species people record.
+
+**What the first trial showed, and the fixes:**
+- **Title Case:** 44% of the Spanish names came as "Mirlo Común", from the IOC list and EUNIS. Some French plant and dragonfly names were the same, and a few Dutch ones ("Kleine Bonte Specht"). Now fixed by rule 5.
+- **Small letters for places:** "Bernache du canada", "Grue du canada" and "Herbe à robert". Fixed by rule 5.
+- **Regional names:** the Minnow showed as "Amarante" and the Chub as "Aitel": each was the first of many regional names in a tie. Now "Vairon" and "Chevaine" (rule 3).
+- **Chinese:** China lacked common birds (White Wagtail, Little Grebe), whose characters are outside GB2312. Taiwan's names carried the mainland's in brackets. Both are fixed.
+- **Missing names:** many birds had no names under their current genus (Wigeon, Shoveler, Varied Tit, Great Egret). They now come from older names (rule 6). With the Chinese fix, Japan gains 167 names, China 253 and Belgium's Dutch 1,142.
+- **Tried and dropped:** taking each part of a list ("verdelhão / verdilhão"). It gave "Écureuil" instead of "Écureuil roux" for the Red Squirrel, and Brazilian names in Portugal.
+
+**Known limits:**
+- A proper noun without "de" before it can lose its capital: "Chardon marie", "Capim colombia". These are rare.
+- Some common species have no name in GBIF under any of their names: the Sardinian Warbler in Spanish and Portuguese, the Oriental Magpie in Chinese. China's Moorhen is only there in traditional characters.
+- Fixing capitals needs a language's other names. In a pack run, the votes come from every pack's names. A small build of one region can give slightly different capitals.
 
 ## 6. Not in this plan
 

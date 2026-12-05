@@ -24,7 +24,8 @@ For each region:
    Europe, Québec and New Brunswick, Māori in New Zealand, Spanish and Portuguese in
    Latin America, Arabic, Swahili, Afrikaans and more in Africa, Chinese, Japanese,
    Hebrew, Malay and more in Asia and the Middle East, Fijian, Samoan, Tahitian and more
-   in the Pacific...
+   in the Pacific... Each language's one name to show, if you choose it, is in "lp"
+   (docs/31-local-names-plan.md).
 Output (in --out, default build/packs): fr.jsonl.gz, us-ca.jsonl.gz ... in the same
 record format as the UK list (so Thicket installs them with the same code), and lists
 of them with each pack's species count, size and SHA-256, which Thicket checks before
@@ -51,9 +52,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -377,6 +378,254 @@ def local_names(
             if kept == 3:
                 break
     return out
+
+
+# ---- the name shown in a region's own language (docs/31-local-names-plan.md) -------------
+# Ties between names go to these first: each country's own list of its species' names
+NATIONAL_LISTS = (
+    "Dyntaxa",  # Sweden
+    "The Swedish Red List",
+    "Checklist Dutch Species Register",
+    "Belgian Species List",
+    "Taxon list of animals with German names",
+    "Taxon list of vascular plants from Bavaria",
+    "National checklist of all species occurring in Denmark",
+    "Brazilian Flora 2020",
+)
+IOC_MULTILINGUAL = "Multilingual IOC World Bird List"
+# Birds take the IOC list's name in each language first, as their English names do,
+# except where it isn't the one people use: its Spanish names are Spain's ("Aura
+# gallipavo"), so Latin America's birds take the name most sources agree on ("Zopilote
+# aura"). Chosen in docs/31 step 1.
+AGREED_FIRST = {LATIN_AMERICA: frozenset({"es"})}
+# Languages not written in Latin letters: a "name" in Latin letters there is a
+# transcription ("Da xióngmāo" as Chinese for the Giant Panda), left out
+NOT_LATIN = frozenset(
+    {
+        *("zh", "ja", "ko", "ru", "uk", "be", "bg", "mk", "kk", "ky", "mn", "ar", "fa"),
+        *("ur", "ps", "he", "yi", "el", "hi", "bn", "ta", "te", "ml", "kn", "mr", "gu"),
+        *("pa", "ne", "si", "th", "lo", "km", "my", "ka", "hy", "am", "ti", "dv"),
+    }
+)
+NO_SPACES = frozenset({"zh", "ja"})  # written without spaces: one is a mistake ("美 丽沙鳅")
+TRADITIONAL_CHINESE = frozenset({"tw", "hk", "mo"})  # the rest write simplified characters
+NORWEGIAN = ("no", "nb", "nn")  # GBIF's three codes for Norwegian: one choice, "no"
+# Another name in brackets after a Chinese or Japanese one: Taiwan's give the mainland's
+# (白頭翁〔白頭鵯〕), Japanese fish names an older one (ヒナハゼ（イチマツハゼ）)
+CJK_NOTE = re.compile(r"\s*(〔[^〕]*〕|（[^）]*）)$")
+# Capitals kept as written: these write every noun with one ("Großer Brachvogel")
+CAPITALS_KEPT = frozenset({"de", "lb"})
+# French bird names are CINFO's (through the IOC list), which capitalises a noun after
+# an adjective: "Grand Cormoran", "Petit Pingouin". Their ordinary words are kept.
+CINFO = "fr"
+
+
+def tidy_local(name: str) -> str | None:
+    """A local name as it can be shown: no lists ("pombo-doméstico / pombo-das-rochas")
+    or notes in brackets, and a capital first letter ("rougegorge familier" ->
+    "Rougegorge familier"). Chinese and Japanese names lose another name in brackets
+    after them (CJK_NOTE): 白頭翁〔白頭鵯〕 -> 白頭翁. Unlike English names, no other
+    changes: a small l before a consonant is a real word in Polish or Welsh."""
+    name = CJK_NOTE.sub("", " ".join(name.split()))
+    if not name or any(ch in name for ch in "/(),;[]（）〔〕") or len(name) > 60:
+        return None
+    return name[:1].upper() + name[1:]
+
+
+def _encodes(text: str, charset: str) -> bool:
+    try:
+        text.encode(charset)
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def fits_script(name: str, language: str, region: str) -> bool:
+    """Whether the name is written the way the region writes the language: without Latin
+    letters for Chinese, Japanese, Russian..., and for Chinese, in simplified characters
+    (China, Singapore, Malaysia) or traditional ones (Taiwan, Hong Kong, Macao). A
+    traditional name fits Taiwan's character set (Big5); a simplified one has no character
+    that only traditional Chinese uses (in Big5 but not the mainland's GB2312: 鴿, not 鸽).
+    Names written the same in both (家麻雀) fit both."""
+    if language in NOT_LATIN and any("LATIN" in unicodedata.name(ch, "") for ch in name):
+        return False
+    if language in NO_SPACES and " " in name:
+        return False
+    if language == "zh":
+        if region in TRADITIONAL_CHINESE:
+            return _encodes(name, "big5")
+        return not any(_encodes(ch, "big5") and not _encodes(ch, "gb2312") for ch in name)
+    return True
+
+
+def _trust(source: str) -> int:
+    if source.startswith(NATIONAL_LISTS):
+        return 0
+    return 1 if source.startswith(IOC_MULTILINGUAL) else 2
+
+
+def preferred_local(
+    candidates: list[Candidate],
+    language: str,
+    region: str,
+    is_bird: bool,
+    ioc_first: bool = True,
+) -> str | None:
+    """The one name to show in this language: for birds the IOC list's (if ioc_first),
+    else the name most sources agree on (capitals don't count), ties to a national list,
+    then the IOC list, then the name listed most often ("Vairon", listed six times among
+    eighteen local names for the Minnow). Of its spellings, the most common."""
+    spellings: dict[str, Counter] = defaultdict(Counter)  # folded name -> spelling -> count
+    sources: dict[str, set[str]] = defaultdict(set)
+    mentions: Counter = Counter()
+    first: dict[str, int] = {}
+    for i, c in enumerate(candidates):
+        name = tidy_local(c.name)
+        if name is None or not fits_script(name, language, region):
+            continue
+        key = name.casefold()
+        spellings[key][name] += 1
+        sources[key].add(c.source)
+        mentions[key] += 1
+        first.setdefault(key, i)
+    if not spellings:
+        return None
+
+    def rank(key: str) -> tuple:
+        ioc = is_bird and ioc_first and any(s.startswith(IOC_MULTILINGUAL) for s in sources[key])
+        return (
+            not ioc,
+            -len(sources[key]),
+            min(map(_trust, sources[key])),
+            -mentions[key],
+            first[key],
+        )
+
+    return spellings[min(spellings, key=rank)].most_common(1)[0][0]
+
+
+def _zones(words: list[str]) -> tuple[list[str], list[str]]:
+    """A name's words after the first, split at the first short joining word ("de",
+    "du", "van"...): its ordinary words ("Azul" in "Pinzón Azul de Gran Canaria"), and
+    what follows, usually a place or a person ("Gran Canaria")."""
+    for i, word in enumerate(words):
+        if len(word) <= 3:
+            return words[:i], words[i + 1 :]
+    return words, []
+
+
+@dataclass
+class CaseVotes:
+    """How a language's names write each word after the first (folded), as counts."""
+
+    small: Counter = field(default_factory=Counter)  # ordinary words in small letters
+    capital: Counter = field(default_factory=Counter)  # ... with a capital
+    small_after: Counter = field(default_factory=Counter)  # after "de", "du"...
+    capital_after: Counter = field(default_factory=Counter)
+    starts: Counter = field(default_factory=Counter)  # first words: "Sapin pectiné"
+    small_habit: bool = False  # ordinary words nearly always small (90%): Spanish, Dutch...
+
+
+def case_votes(names_by_species) -> dict[str, CaseVotes]:
+    """For each language, how its names write each word, from names with a capital first
+    letter ("bernache du canada" says nothing). Ordinary words count only from names that
+    write one of them small: "Gorrión casero" says "casero" is small, "Grote Canadese
+    gans" that "Canadese" isn't, and "Mirlo Común" nothing, as it capitalises every word.
+    Also which words start names: those are never a place or a person."""
+    votes: dict[str, CaseVotes] = defaultdict(CaseVotes)
+    for by_language in names_by_species:
+        for language, candidates in by_language.items():
+            v = votes["no" if language in NORWEGIAN else language]
+            for c in candidates:
+                words = c.name.split()
+                if words:
+                    v.starts[words[0].casefold()] += 1
+                if not c.name[:1].isupper():
+                    continue
+                ordinary, after = _zones(words[1:])
+                ordinary = [w for w in ordinary if len(w) > 3 and w[:1].isalpha()]
+                if any(w[:1].islower() for w in ordinary):
+                    for w in ordinary:
+                        (v.small if w[:1].islower() else v.capital)[w.casefold()] += 1
+                for w in after:
+                    if w[:1].isalpha():
+                        (v.small_after if w[:1].islower() else v.capital_after)[w.casefold()] += 1
+    for v in votes.values():
+        small, capital = v.small.total(), v.capital.total()
+        v.small_habit = small > 0 and small >= 9 * capital
+    return dict(votes)
+
+
+def fix_capitals(
+    name: str, language: str, votes: dict[str, CaseVotes], is_bird: bool = False
+) -> str:
+    """Capitals as the language's names mostly write them:
+    - ordinary words small if most names write them so, or no name shows them and the
+      language nearly always does: "Mirlo Común" (as the IOC list writes Spanish) ->
+      "Mirlo común", but "Grote Canadese gans" stays;
+    - places and people after "de", "du"... with a capital if names clearly write them
+      so (twice as often, at least twice) and no name starts with them: "Bernache du
+      canada" -> "Bernache du Canada", but "Buis de sapin" stays, as "Sapin pectiné"
+      starts with it.
+    Left as written: German nouns (CAPITALS_KEPT), French bird names' ordinary words
+    (CINFO), names starting with an article ("La Grande Sauterelle verte") and words with
+    a capital inside ("Saint-Martin", "IJsvogel")."""
+    v = votes.get(language)
+    first, *rest = name.split(" ")
+    if v is None or language in CAPITALS_KEPT or len(first) <= 3:
+        return name
+    ordinary, after = _zones(rest)
+    keep = is_bird and language == CINFO
+    out = []
+    for i, word in enumerate(rest):
+        key = word.casefold()
+        if any(ch.isupper() for ch in word[1:]):  # "Saint-Martin", "IJsvogel"
+            pass
+        elif i < len(ordinary) and word[:1].isupper() and not keep and _small(key, v):
+            word = word[:1].lower() + word[1:]
+        elif i >= len(rest) - len(after) and word[:1].islower() and _a_place(key, v):
+            word = word[:1].upper() + word[1:]
+        out.append(word)
+    return " ".join([first, *out])
+
+
+def _small(key: str, v: CaseVotes) -> bool:
+    small, capital = v.small[key], v.capital[key]
+    return small > capital or (small == capital and v.small_habit)
+
+
+def _a_place(key: str, v: CaseVotes) -> bool:
+    capital, small = v.capital_after[key], v.small_after[key]
+    return capital >= 2 and capital > 2 * small and not v.starts[key]
+
+
+def local_preferred(
+    by_language: dict[str, list[Candidate]],
+    languages: tuple[str, ...],
+    region: str,
+    is_bird: bool,
+    older: dict[str, list[Candidate]] | None = None,
+    agreed_first: frozenset[str] = frozenset(),
+    votes: dict[str, CaseVotes] | None = None,
+) -> dict[str, str]:
+    """A pack's `lp` field: the name to show in each of the region's languages that has
+    one (docs/31). Birds take the IOC list's name, except in `agreed_first` languages
+    (AGREED_FIRST). A language with no name for the species takes one GBIF has under its
+    older scientific names (`older`, its synonyms'): Wigeon's French name is under Anas
+    penelope. Norwegian's three codes give one name, under "no"."""
+    shown: dict[str, str] = {}
+    for language in languages:
+        code = "no" if language in NORWEGIAN else language
+        if code in shown:
+            continue
+        group = NORWEGIAN if code == "no" else (language,)
+        for names in (by_language, older or {}):
+            candidates = [c for lang in group for c in names.get(lang, ())]
+            ioc_first = code not in agreed_first
+            if name := preferred_local(candidates, code, region, is_bird, ioc_first):
+                shown[code] = fix_capitals(name, code, votes or {}, is_bird)
+                break
+    return shown
 
 
 def uk_names(path: Path | None = None) -> dict:
@@ -784,13 +1033,20 @@ def read_backbone(
     dict[int, dict],
     dict[int, list[str]],
     dict[int, list[Candidate]],
-    dict[int, dict[str, list[str]]],
+    dict[int, dict[str, list[Candidate]]],
+    dict[int, dict[str, list[Candidate]]],
 ]:
     """(species details, synonyms, English name candidates, names in other languages:
-    key -> language -> names) for the wanted keys."""
+    key -> language -> candidates, with their sources, and the same for names GBIF has
+    under the species' older scientific names) for the wanted keys. Older names count
+    only if the species kept its own word (Anas penelope -> Mareca penelope): a synonym
+    that changes it is too often another species' name (Rana esculenta, the Edible Frog,
+    under the Pool Frog)."""
     taxa: dict[int, dict] = {}
     synonyms: dict[int, list[str]] = defaultdict(list)
     keys = {str(k) for k in wanted}
+    older_of: dict[str, int] = {}  # a synonym's key -> its species' key
+    older_names: dict[str, str] = {}
     with zipfile.ZipFile(path) as archive:
         for row in _rows(archive, "Taxon.tsv"):
             if row["taxonID"] in keys and row["taxonomicStatus"] == "accepted":
@@ -799,20 +1055,34 @@ def read_backbone(
                 accepted = int(row["acceptedNameUsageID"])
                 if row["canonicalName"] and len(synonyms[accepted]) < 5:
                     synonyms[accepted].append(row["canonicalName"])
+                # not a name shared with another species ("proparte")
+                if row["taxonRank"] == "species" and row["taxonomicStatus"] != "proparte synonym":
+                    older_of[row["taxonID"]] = accepted
+                    older_names[row["taxonID"]] = row["canonicalName"] or ""
+        older_of = {
+            key: accepted
+            for key, accepted in older_of.items()
+            if accepted in taxa
+            and older_names[key]
+            and same_species_word(older_names[key], taxa[accepted]["canonicalName"] or "x")
+        }
         names: dict[int, list[Candidate]] = defaultdict(list)
-        local: dict[int, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        local: dict[int, dict[str, list[Candidate]]] = defaultdict(lambda: defaultdict(list))
+        older: dict[int, dict[str, list[Candidate]]] = defaultdict(lambda: defaultdict(list))
         for row in _rows(archive, "VernacularName.tsv"):
-            if row["taxonID"] not in keys:
+            if row["taxonID"] not in keys and row["taxonID"] not in older_of:
                 continue
-            if row["language"] == "en":
-                names[int(row["taxonID"])].append(
-                    Candidate(
-                        row["vernacularName"], row.get("source", ""), row.get("countryCode", "")
-                    )
-                )
+            candidate = Candidate(
+                row["vernacularName"], row.get("source", ""), row.get("countryCode", "")
+            )
+            if row["taxonID"] in older_of:
+                if row["language"] in languages:
+                    older[older_of[row["taxonID"]]][row["language"]].append(candidate)
+            elif row["language"] == "en":
+                names[int(row["taxonID"])].append(candidate)
             elif row["language"] in languages:
-                local[int(row["taxonID"])][row["language"]].append(row["vernacularName"])
-    return taxa, synonyms, names, local
+                local[int(row["taxonID"])][row["language"]].append(candidate)
+    return taxa, synonyms, names, local, older
 
 
 def lineage(taxon: dict) -> list[str | None]:
@@ -834,8 +1104,11 @@ def record(
     style: NameStyle = US_NAMES,
     uk_name: str | None = None,
     local: list[str] | None = None,
+    shown_local: dict[str, str] | None = None,
 ) -> dict:
-    """One species in Thicket's pack format (the same as the UK list's)."""
+    """One species in Thicket's pack format (the same as the UK list's). `local`: names
+    in the region's languages for search (`ln`); `shown_local`: the one to show in each
+    language, if you choose it (`lp`, docs/31)."""
     common, others = choose_names(names, taxon.get("class") == "Aves", style, uk_name)
     canonical = taxon.get("canonicalName") or taxon["scientificName"]
     rec = {
@@ -851,6 +1124,8 @@ def record(
         rec["en"] = others
     if local:
         rec["ln"] = local
+    if shown_local:
+        rec["lp"] = shown_local
     if synonyms := [s for s in synonyms if s != canonical]:
         rec["sy"] = synonyms
     return {k: v for k, v in rec.items() if v is not None}
@@ -944,7 +1219,8 @@ def main() -> None:
     wanted = set().union(*(c.keys() for c in counts.values())) if counts else set()
     languages = {lang for a in areas for lang in a.languages}
     print(f"{elapsed()} Reading the Backbone for {len(wanted):,} species…", flush=True)
-    taxa, synonyms, names, local = read_backbone(args.backbone, wanted, languages)
+    taxa, synonyms, names, local, older = read_backbone(args.backbone, wanted, languages)
+    votes = case_votes(local.values())
     missing = wanted - taxa.keys()
     pages = species_pages(sorted(missing))  # newer than the Backbone file: ask GBIF
     for key, info in pages.items():
@@ -1004,11 +1280,27 @@ def main() -> None:
             english = {c.name for c in names.get(k, [])} | ({uk_name} if uk_name else set())
             by_language = local.get(k, {})
             if "mi" in area.languages:  # Māori names GBIF has as English ones
-                maori = [c.name for c in names.get(k, []) if MACRON.search(c.name)]
+                maori = [c for c in names.get(k, []) if MACRON.search(c.name)]
                 by_language = {**by_language, "mi": [*by_language.get("mi", []), *maori]}
-                english -= set(maori)
-            ln = local_names(by_language, area.languages, english) or None
-            records.append(record(key, n, taxon, syns, names.get(k, []), area.style, uk_name, ln))
+                english -= {c.name for c in maori}
+            texts = {lang: [c.name for c in cs] for lang, cs in by_language.items()}
+            ln = local_names(texts, area.languages, english) or None
+            is_bird = taxon.get("class") == "Aves"
+            lp = (
+                local_preferred(
+                    by_language,
+                    area.languages,
+                    area.region,
+                    is_bird,
+                    older.get(k),
+                    AGREED_FIRST.get(area.group, frozenset()),
+                    votes,
+                )
+                or None
+            )
+            records.append(
+                record(key, n, taxon, syns, names.get(k, []), area.style, uk_name, ln, lp)
+            )
         file = f"{area.region}.jsonl.gz"
         size, sha = write_pack(args.out / file, records)
         manifest["packs"].append(
