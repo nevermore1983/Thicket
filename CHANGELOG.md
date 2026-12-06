@@ -2,6 +2,11 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.13.1
+
+- **Chinese, Japanese and Korean names in bold.** Where species are shown in Chinese, Japanese or Korean, they're now drawn in Windows' own fonts for those languages: Yu Gothic UI in Japan, Microsoft YaHei UI in China, Singapore and Malaysia, Microsoft JhengHei UI in Taiwan, Hong Kong and Macao, and Malgun Gothic in Korea. Names that should be bold are, each in one font. Before, Thicket borrowed older fonts with no bold, which drew some Chinese names in two fonts at once, and Taiwan's characters in their Japanese shapes. Everywhere else, the letters stay exactly as they were.
+- **Names on the map are bold.** Pointing at a sighting on the map shows its species in bold, as elsewhere in Thicket. Before, it looked hardly bolder than the date beneath it.
+
 ## 1.13.0
 
 **Species names in your region's own language.** In **Settings › Region › Names**, choose English or one of your region's languages: French in France, Dutch, French or German in Belgium, Swedish in Sweden, Japanese in Japan, Spanish in Mexico, and so on. English stays the default.
