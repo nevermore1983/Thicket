@@ -7,7 +7,9 @@ body { font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(-
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: 8px; padding: 6px 9px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); line-height: 1.35;
 }
-#tip b { font-weight: 600; }
+/* 700, not the 600 of the app's names: the web engine's semibold Segoe looks hardly
+   bolder than regular, its bold much like the app's semibold */
+#tip b { font-weight: 700; }
 #tip span { color: var(--text-2); }
 /* MapLibre's own controls, in the app's colours (light and dark) */
 .maplibregl-ctrl-group { background: var(--surface); border: 1px solid var(--border); box-shadow: none; }
