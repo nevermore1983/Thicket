@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
@@ -20,9 +21,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from wildlife.context import AppContext
+from wildlife.context import DAMAGED, AppContext
 from wildlife.domain.dates import DateQuery
-from wildlife.domain.errors import BackupError, NotFoundError
+from wildlife.domain.errors import BackupError, NotFoundError, WildlifeError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
 from wildlife.domain.names import cjk_script
@@ -459,6 +460,28 @@ class MainWindow(PanelActions, QMainWindow):
 
     def add_on_date(self, day: date) -> None:
         self.add_sighting(SightingDraft(taxon_id=None, observed_date=day))
+
+    # ---- the data file's start-up check --------------------------------------------
+    def check_data_file(self, then: Callable[[], None]) -> None:
+        """Check the whole data file in the background, so the window opens straight away,
+        then run `then`: the start-up jobs that change the file, such as the backup. If the
+        file is damaged they don't run, and you're offered a backup to restore instead."""
+        run_in_background(
+            self.ctx.check_data_file, on_done=lambda _: then(), on_error=self._data_file_damaged
+        )
+
+    def _data_file_damaged(self, exc: BaseException) -> None:
+        message = exc.user_message if isinstance(exc, WildlifeError) else DAMAGED
+        box = QMessageBox(QMessageBox.Icon.Critical, "Thicket", message, parent=self)
+        box.setInformativeText(
+            "Restoring a backup keeps a safety copy of the current data file. "
+            "You can also do it later from Settings › Backup."
+        )
+        restore = box.addButton("Restore a backup…", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is restore:
+            self.restore_backup()
 
     # ---- backups ------------------------------------------------------------------
     def backup_now(self, kind: str = "manual") -> None:

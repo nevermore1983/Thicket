@@ -13,7 +13,7 @@ from datetime import date
 import pytest
 
 from helpers import TODAY, taxon_id
-from wildlife.context import AppContext
+from wildlife.context import DAMAGED, AppContext
 from wildlife.data import snapshot
 from wildlife.data.files import STALE_AFTER_S
 from wildlife.data.repositories import imports as imports_repo
@@ -101,6 +101,53 @@ def test_a_damaged_data_file_is_never_opened_quietly(paths):
         with pytest.raises(DatabaseError) as refused:
             AppContext.open(paths).close()
         assert refused.value.user_message.endswith("You can restore it from a backup.")
+
+
+def spoil_a_page(paths, table: str = "outing") -> None:
+    """Spoil one page inside the file, as a failing disk might: one of a table Thicket
+    doesn't read while opening. The file still opens; checking the whole file fails."""
+    conn = sqlite3.connect(paths.database)
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # every change into the file itself
+        size = conn.execute("PRAGMA page_size").fetchone()[0]
+        root = conn.execute("SELECT rootpage FROM sqlite_master WHERE name = ?", (table,))
+        page = root.fetchone()[0]
+    finally:
+        conn.close()
+    with paths.database.open("r+b") as f:
+        f.seek((page - 1) * size)
+        f.write(b"\xff" * size)
+
+
+def test_damage_inside_a_file_that_opens_is_found_by_the_check_after_opening(ctx, paths):
+    """Opening doesn't read the whole file: with several regions' species that takes
+    seconds, and the window would wait. The check that does read it all runs once the
+    window is showing (MainWindow.check_data_file)."""
+    add(ctx)
+    ctx.check_data_file()  # a sound file passes
+    ctx.close()
+    spoil_a_page(paths)
+    again = AppContext.open(paths)
+    try:
+        with pytest.raises(DatabaseError) as found:
+            again.check_data_file()
+        assert found.value.user_message == DAMAGED
+    finally:
+        again.close()
+
+
+def test_an_upgrade_checks_the_whole_file_before_changing_it(ctx, paths):
+    ctx.close()
+    conn = sqlite3.connect(paths.database)
+    try:  # as if saved by the version before the last upgrade
+        conn.execute(f"PRAGMA user_version = {ctx.schema_version - 1}")
+    finally:
+        conn.close()
+    spoil_a_page(paths)
+    with pytest.raises(DatabaseError) as refused:
+        AppContext.open(paths).close()
+    assert refused.value.user_message == DAMAGED
+    assert not list(paths.internal_backups.glob("before-upgrade*"))  # stopped before copying
 
 
 def test_restore_keeps_changes_that_were_still_in_the_side_file(ctx, paths):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import time
 from dataclasses import dataclass, field
 
 from wildlife.config.paths import DataPaths
@@ -44,6 +45,18 @@ UNREADABLE = (
     "a sync app) may be using it. Close Thicket, wait a moment and start it again. If it "
     "keeps happening, you can restore it from a backup."
 )
+
+
+def quick_check(conn: sqlite3.Connection) -> None:
+    """SQLite's quick check of the whole data file: raises DatabaseError if it's damaged."""
+    try:
+        check = conn.execute("PRAGMA quick_check").fetchone()[0]
+    except sqlite3.DatabaseError as exc:
+        # (or held by another program for longer than SQLite waits: not damage)
+        message = UNREADABLE if is_temporary(exc) else DAMAGED
+        raise DatabaseError(message, detail=str(exc)) from exc
+    if check != "ok":
+        raise DatabaseError(DAMAGED, detail=f"quick_check: {check}")
 
 
 @dataclass
@@ -100,6 +113,15 @@ class AppContext:
             self.paths, self.db, self.events, self.settings, self.photos
         )
 
+    def check_data_file(self) -> None:
+        """The start-up check of the whole data file. The window runs it in the background
+        once it's showing: it reads every page, a few seconds with several regions'
+        species installed. Raises DatabaseError if the file is damaged."""
+        started = time.perf_counter()
+        with self.db.connection() as conn:
+            quick_check(conn)
+        log.info("Data file checked: sound (%.1f s)", time.perf_counter() - started)
+
     def set_today(self, today) -> None:
         """Fix 'today' (used by tests and demos so dates are predictable)."""
         self.sightings._today = lambda: today
@@ -121,14 +143,11 @@ class AppContext:
             raise DatabaseError(message, detail=str(exc)) from exc
         try:
             with db.connection() as conn:
-                try:
-                    check = conn.execute("PRAGMA quick_check").fetchone()[0]
-                except sqlite3.DatabaseError as exc:
-                    raise DatabaseError(DAMAGED, detail=str(exc)) from exc
-                if check != "ok":
-                    raise DatabaseError(DAMAGED, detail=f"quick_check: {check}")
+                # No check of the whole file here: that waits until the window is showing
+                # (check_data_file). Only an upgrade, which changes the file, checks first.
 
                 def safety_copy(old: int, new: int) -> None:
+                    quick_check(conn)
                     dest = paths.internal_backups / snapshot.timestamped_name(
                         f"before-upgrade-v{old}-to-v{new}"
                     )

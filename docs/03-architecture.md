@@ -254,7 +254,7 @@ class SightingFilter:
 ### 4.6 Migrations (changing the schema later)
 
 1. On startup, read `PRAGMA user_version` (0 = new database).
-2. If any `migrations/NNNN_*.sql` file is newer, **take a pre-migration backup** first (when the database already contains data).
+2. If any `migrations/NNNN_*.sql` file is newer, run `quick_check`, then **take a pre-migration backup** (when the database already contains data). A damaged file is never upgraded.
 3. Run each script as **one atomic transaction** that also sets the new `user_version`.
 4. Run `PRAGMA foreign_key_check` and `quick_check`. If anything fails, the app shows a clear message and offers to restore the pre-migration backup.
 5. Tests check that **every** past version upgrades cleanly to the latest.
@@ -451,9 +451,9 @@ Each undoable service call returns an **undo action**: a small object with a des
 1. **Single instance:** if WildLife is already running, bring that window to the front and exit.
 2. Set up logging and the global error handler.
 3. Resolve the data folder (first run → welcome screens).
-4. Open the database → `quick_check` → migrate if needed (with backup first).
+4. Open the database → migrate if needed (`quick_check` and a backup first).
 5. Load settings → apply theme → show the main window with the start page. **Target: usable within 3 s.**
-6. Then, in the background: automatic backup if due, missing-photo scan, thumbnail top-up.
+6. Then, in the background: `quick_check` of the whole file. It reads every page, so with several regions' species (400 MB) it takes seconds, and the window doesn't wait for it (it used to run in step 4). If it fails, you're offered a backup to restore. Once it has passed: emptying old items from the recycle bins, automatic backup if due, missing-photo scan, thumbnail top-up.
 7. Map and chart web pages initialise **on first visit**, so the browser engine's start-up cost isn't paid at launch.
 
 ---

@@ -212,11 +212,17 @@ def _already_running(restarting: bool) -> bool:
 
 
 def _after_start(ctx: AppContext, theme, window, restored=None) -> None:
-    """Jobs that run once the window is showing."""
-    from wildlife.ui.dialogs import FirstRunDialog
-
+    """Jobs that run once the window is showing. First the data file's check, in the
+    background; the jobs that change the file wait until it has passed."""
     if restored is not None:
         window.show_restore_outcome(restored)
+    window.check_data_file(then=lambda: _start_jobs(ctx, theme, window))
+
+
+def _start_jobs(ctx: AppContext, theme, window) -> None:
+    """Once the data file has passed its check: install the species list if needed, empty
+    the recycle bins of old items, and back up if one is due."""
+    from wildlife.ui.dialogs import FirstRunDialog
 
     if ctx.catalogue.needs_install():
         from wildlife.config.windows_region import windows_country

@@ -11,6 +11,8 @@ from PySide6.QtWidgets import QMessageBox
 
 from helpers import taxon_id
 from wildlife import app
+from wildlife.context import DAMAGED
+from wildlife.domain.errors import DatabaseError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
 
@@ -86,3 +88,31 @@ def test_with_no_backup_it_offers_the_data_folder(ctx, paths, answer):
     assert "Restore latest backup" not in seen["buttons"]
     assert str(paths.root) in seen["info"]
     assert len(answer.opened_folder) == 1  # opened in Explorer
+
+
+# ---- the check of the whole data file, once the window is showing ----------------------
+def test_start_up_jobs_wait_for_the_data_file_check(window, monkeypatch, qtbot):
+    """The window doesn't wait for the check; the jobs that change the file do."""
+    ran = []
+    monkeypatch.setattr(app, "_start_jobs", lambda ctx, theme, win: ran.append(ctx))
+    app._after_start(window.ctx, window.theme, window)
+    assert ran == []  # not yet: the check is running in the background
+    qtbot.waitUntil(lambda: ran == [window.ctx])
+
+
+def test_a_damaged_file_found_after_opening_offers_a_backup_and_changes_nothing(
+    window, monkeypatch, qtbot, answer
+):
+    def damaged() -> None:
+        raise DatabaseError(DAMAGED, detail="quick_check: page 7 is damaged")
+
+    ran, restoring = [], []
+    monkeypatch.setattr(app, "_start_jobs", lambda *args: ran.append(args))
+    monkeypatch.setattr(window.ctx, "check_data_file", damaged)
+    monkeypatch.setattr(window, "restore_backup", lambda: restoring.append(True))
+    seen = answer("Restore a backup…")
+    app._after_start(window.ctx, window.theme, window)
+    qtbot.waitUntil(lambda: restoring == [True])  # the list of backups to choose from
+    assert seen["text"] == DAMAGED and "Close" in seen["buttons"]
+    assert "safety copy" in seen["info"]
+    assert ran == []  # no backup of a damaged file, and nothing emptied from the bins
