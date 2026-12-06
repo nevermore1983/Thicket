@@ -2,6 +2,10 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.13.2
+
+- **Thicket opens faster with several regions installed.** Each time it starts, Thicket checks your data file for damage. With many regions' species installed, that check took a few seconds, and the window waited for it. Now the window opens straight away and the check runs behind it. The start-up backup waits until the check has passed, so a damaged file is never backed up over a good copy. If it is damaged, Thicket offers to restore a backup, as before.
+
 ## 1.13.1
 
 - **Chinese, Japanese and Korean names in bold.** Where species are shown in Chinese, Japanese or Korean, they're now drawn in Windows' own fonts for those languages: Yu Gothic UI in Japan, Microsoft YaHei UI in China, Singapore and Malaysia, Microsoft JhengHei UI in Taiwan, Hong Kong and Macao, and Malgun Gothic in Korea. Names that should be bold are, each in one font. Before, Thicket borrowed older fonts with no bold, which drew some Chinese names in two fonts at once, and Taiwan's characters in their Japanese shapes. Everywhere else, the letters stay exactly as they were.
