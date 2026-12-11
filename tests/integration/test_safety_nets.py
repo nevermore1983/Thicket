@@ -22,16 +22,20 @@ def add(ctx):
 
 
 # ---- backups that go wrong ---------------------------------------------------------------
-def test_a_backup_that_fails_its_check_is_discarded(ctx, monkeypatch):
+@pytest.mark.parametrize("whole", [True, False])
+def test_a_backup_that_fails_its_check_is_discarded(ctx, monkeypatch, whole):
     add(ctx)
+    if not whole:  # after the month's whole backup, a backup is your own data and species
+        ctx.backup.backup_now("auto")
+    before = sorted(p.name for p in (ctx.backup.folder() / "snapshots").glob("*"))
     bad = snapshot.Verification(False, "page 3 is never used", 0, {})
     monkeypatch.setattr(snapshot, "verify", lambda path, links=True: bad)
     with pytest.raises(BackupError) as failed:
         ctx.backup.backup_now("manual")
     assert "discarded" in failed.value.user_message
     root = ctx.backup.folder()
-    assert list((root / "snapshots").iterdir()) == []
-    assert list((root / "species").iterdir()) == []  # its species copy isn't kept either
+    assert sorted(p.name for p in (root / "snapshots").iterdir()) == before
+    assert not (root / "species").exists() or list((root / "species").iterdir()) == []
     assert ctx.backup.last_result().ok is False and ctx.backup.is_due()  # tried again later
 
 
@@ -63,9 +67,12 @@ def test_backups_run_one_at_a_time(ctx, monkeypatch):
     assert most[0] == 1
     assert len(results) == 3 and all(r.ok for r in results)
     assert len({r.snapshot for r in results}) == 3  # three separate, complete backups
-    # The keep-rules then keep the manual one and the newest automatic one of the day
+    # The keep-rules then keep the manual one, the newest automatic one of the day, and
+    # the month's whole backup: the first made (which one that is varies)
+    assert results[0].snapshot.endswith(".db")
     kinds = sorted(b.kind for b in ctx.backup.backups())
-    assert len(kinds) == 2 and "manual" in kinds  # (which automatic one is newest varies)
+    assert "manual" in kinds and len(kinds) == (2 if results[0].kind == "manual" else 3)
+    assert [p.suffix for p in ctx.backup.snapshots()].count(".db") == 1
 
 
 def test_other_files_in_the_backup_folder_are_left_alone(ctx):

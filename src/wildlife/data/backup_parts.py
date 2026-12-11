@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import sqlite3
 from pathlib import Path
@@ -32,6 +33,9 @@ SPECIES_TABLES = frozenset(
 )
 PART_TABLE = "thicket_backup"  # in a .backup file: the species copy it goes with
 FORMAT = "thicket-species-1"  # changes if the fingerprint is ever worked out differently
+FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")  # a species copy's name: Thicket's own
+SET_ASIDE = ".damaged"  # a species copy that failed its check: made again at the next backup
+SOUND, DAMAGED, UNREADABLE = "sound", "damaged", "unreadable"
 
 
 def is_species(table: str) -> bool:
@@ -41,6 +45,44 @@ def is_species(table: str) -> bool:
 
 def species_copy(backup_folder: Path, fingerprint: str) -> Path:
     return backup_folder / "species" / f"{fingerprint}.db"
+
+
+def species_copies(backup_folder: Path) -> list[Path]:
+    """Thicket's own species copies in a backup folder, and any set aside as damaged.
+    Anything else in the `species` folder is someone else's: never touched."""
+    folder = backup_folder / "species"
+    if not folder.is_dir():
+        return []
+    return sorted(
+        p
+        for p in folder.iterdir()
+        if p.suffix in (".db", SET_ASIDE) and FINGERPRINT.match(p.stem) and p.is_file()
+    )
+
+
+def condition(copy: Path) -> str:
+    """SOUND, DAMAGED (it fails SQLite's full check, or its species lists aren't the
+    ones its name says any more) or UNREADABLE (it couldn't be read just now: another
+    program has it open, or the drive has gone; that isn't damage)."""
+    try:
+        if snapshot.verify(copy).ok and fingerprint(copy) == copy.stem:
+            return SOUND
+        return DAMAGED
+    except sqlite3.OperationalError:  # can't open, can't read, busy: not the file's fault
+        return UNREADABLE
+    except sqlite3.DatabaseError:  # "malformed", "not a database"
+        return DAMAGED
+    except OSError:
+        return UNREADABLE
+
+
+def set_aside(copy: Path) -> Path:
+    """Rename a damaged species copy (<fingerprint>.damaged), so the next backup makes it
+    again if your species lists are still the same. The backups that use it can then be
+    restored again: the new copy has the same name, and the same species lists."""
+    aside = copy.with_suffix(SET_ASIDE)
+    os.replace(copy, aside)
+    return aside
 
 
 def fingerprint(path: Path) -> str | None:
@@ -167,25 +209,35 @@ def write_own(source: Path, dest: Path, species: str) -> Path:
 
 
 def species_of(backup: Path) -> str:
-    """The fingerprint of the species copy a .backup file goes with."""
+    """The fingerprint of the species copy a .backup file goes with. Raises
+    sqlite3.DatabaseError if the file doesn't say."""
     conn = snapshot.open_read_only(backup)
     try:
-        return conn.execute(f"SELECT value FROM {PART_TABLE} WHERE key = 'species'").fetchone()[0]
+        row = conn.execute(f"SELECT value FROM {PART_TABLE} WHERE key = 'species'").fetchone()
     finally:
         conn.close()
+    if row is None or not FINGERPRINT.match(str(row[0])):
+        raise sqlite3.DatabaseError(f"{backup.name} doesn't name its species copy")
+    return row[0]
 
 
 def species_copy_of(backup: Path) -> Path:
     """The species copy a .backup file goes with, in the same backup folder. Raises
     BackupError if it isn't there."""
     path = species_copy(backup.parent.parent, species_of(backup))
-    if not path.is_file():
+    if path.is_file():
+        return path
+    if path.with_suffix(SET_ASIDE).exists():
         raise BackupError(
-            "The species lists this backup goes with aren't in the backup folder any more, "
-            "so it can't be restored. Try an older one.",
-            detail=str(path),
+            "The species lists kept with this backup are damaged, so it can't be "
+            "restored. Try an older one.",
+            detail=str(path.with_suffix(SET_ASIDE)),
         )
-    return path
+    raise BackupError(
+        "The species lists this backup goes with aren't in the backup folder any more, "
+        "so it can't be restored. Try an older one.",
+        detail=str(path),
+    )
 
 
 def assemble(backup: Path, dest: Path) -> Path:

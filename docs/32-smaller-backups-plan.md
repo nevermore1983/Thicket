@@ -62,9 +62,10 @@ Saving a sighting, a place or an outing never touches them. So on most days a ba
 **Backing up** (in the background, as now):
 1. Take a snapshot of the data file, as now (1 s), in `backup-work` in the data folder.
 2. Fingerprint its species tables, and check that your own tables' links all lead somewhere (every sighting's species is in the list, and so on).
-3. If there's no species copy with that fingerprint: copy the snapshot into the backup folder as the species copy, and check it (integrity and links, as every backup is checked today).
-4. Copy your own tables from the snapshot into the backup file, and check that. Then delete the snapshot.
-5. Prune as now (7 days, 4 weeks, 12 months, every manual backup), then remove the species copies no kept backup uses.
+3. If it's the month's first backup (no whole backup was made this month), keep the snapshot whole, as every backup used to be, and check it in full. That's choice 1. Otherwise:
+4. If there's no species copy with that fingerprint: copy the snapshot into the backup folder as the species copy, and check it (integrity and links, as every backup is checked today).
+5. Copy your own tables from the snapshot into the backup file, and check that. Then delete the snapshot.
+6. Prune as now (7 days, 4 weeks, 12 months, every manual backup), keeping the newest whole backup too. An older whole backup that pruning keeps is rewritten as your own data and a species copy ("slimmed"). Then remove the species copies no kept backup uses.
 
 **Restoring:**
 1. Check the backup, and its species copy in full: sound, and still with the fingerprint in its name.
@@ -81,8 +82,8 @@ Saving a sighting, a place or an outing never touches them. So on most days a ba
 Sharing has one risk that whole backups don't have: one damaged species copy affects every backup that uses it. So:
 
 - **Each species copy is checked** when it's made, and again by the health check. That one reads every page, so it would find a fault the disk made later.
-- **A damaged species copy that matches your current species lists is remade** from your data file at the next backup. That covers the newest backups, the ones you're most likely to want.
-- **Choice 1:** the newest whole backup of each month, independent of the rest.
+- **A damaged species copy that matches your current species lists is remade** from your data file at the next backup. That covers the newest backups, the ones you're most likely to want. The health check sets a damaged copy aside (`<fingerprint>.damaged`) and offers "Back up now"; the new copy has the same name, so every backup that used the old one can be restored again.
+- **Choice 1:** the newest whole backup, at most a month old, independent of the rest.
 - **Written safely, as now:** each file is written under a temporary name and renamed only once complete, so an interrupted backup never looks like a finished one.
 - **Old whole backups** (`.db` in `snapshots`) are restored as now.
 
@@ -111,7 +112,33 @@ Each check was confirmed by breaking the code on purpose and watching the test f
 | Backing up | 5.1 s | 2.5 s (about 7 s when the lists have changed and a species copy is written) |
 | Restoring | about the same | 14.7 s, safety copy and full checks included |
 
-The restore gave back the same own tables, row for row, and the same species fingerprint. Until step 2, species copies no backup uses any more are not removed.
+The restore gave back the same own tables, row for row, and the same species fingerprint.
+
+**Step 2 done (11 December).** In `BackupService`:
+- the month's first backup is whole, and `_rotate` always keeps the newest whole backup;
+- `_slim_older_whole` slims older whole backups that pruning keeps, but only those made whole by this version (manifest `"whole": true`); backups from before 1.14.0 are left for step 3;
+- `_prune_species` removes the species copies no kept backup uses; if a kept backup can't be read, nothing is removed that time;
+- `check_species_copies` reads every species copy in use in full, sets a damaged one aside, and works out whether the next backup can make it again.
+
+The health check reports what that finds, in three cases:
+- **Can be made again** (a problem): "Back up now" makes it again.
+- **Can't be made again** (a warning): the species lists have changed since.
+- **Couldn't be read just now** (a warning): left as it is.
+
+Backups made in the same second are now numbered across kinds ("…_101500-2_manual"), and put in order by time and that number. Before, an auto and a manual backup made in the same second came out in any order.
+
+Tests: 8 more in `tests/integration/test_backup_parts.py`, and the step 1 ones now start with the month's whole backup. All 7 deliberate breaks were caught. On the same 428 MB library:
+
+| | Time | Backup folder after |
+|---|---:|---:|
+| The month's whole backup | 5.8 s | |
+| In parts, writing the species copy | 5.6 s | |
+| In parts | 2.3 s | 863 MB: one whole backup and one species copy |
+| Next month's whole backup, last month's slimmed | 6.5 s | 870 MB |
+| The health check's look at the species copies | 4.2 s (7.7 s when one is damaged) | |
+| Making a damaged species copy again | 5.9 s | 877 MB |
+
+In the real Health window: the damaged copy was reported with "Back up now", and after backing up the next check said "The species lists kept for your backups are sound".
 
 ## 6. Not in this plan
 

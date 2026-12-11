@@ -5,6 +5,11 @@ a mirror of the photo library. Photos never change once stored, so the mirror
 only ever copies new files. Snapshots are kept on a rotating schedule:
 the newest per day for 7 days, per week for 4 weeks, per month for 12 months,
 plus every manual backup.
+
+Since 1.14.0 (docs/32) a backup is only your own data (`.backup`), with the species
+lists kept once in `species` and shared by every backup while they stay the same. The
+first backup of each month is made whole (`.db`), as every backup used to be, and the
+newest whole backup is always kept: it doesn't depend on any species copy.
 """
 
 from __future__ import annotations
@@ -23,7 +28,7 @@ from wildlife import __version__
 from wildlife.config.paths import DataPaths
 from wildlife.data import backup_parts, restore, snapshot
 from wildlife.data.db import Database
-from wildlife.data.files import copy_atomically, remove_stale_parts
+from wildlife.data.files import copy_atomically, remove_stale_parts, write_atomically
 from wildlife.data.migrate import current_version
 from wildlife.data.repositories import photos as photos_repo
 from wildlife.data.repositories import taxa as meta_repo
@@ -56,6 +61,28 @@ class BackupResult:
     photos_copied: int
     seconds: float
     message: str
+
+
+@dataclass(frozen=True, slots=True)
+class SpeciesCheck:
+    """What `BackupService.check_species_copies` found."""
+
+    sound: int  # species copies in use that passed the full check
+    broken: dict[str, int]  # fingerprint -> backups using it, its copy damaged or missing
+    unreadable: int  # species copies that couldn't be read just now
+    current: str | None  # the fingerprint of your data file's species lists now
+    whole: datetime | None  # when the newest whole backup was made (UTC)
+
+    @property
+    def remade_next(self) -> int:
+        """Backups whose species copy the next backup makes again: your species lists are
+        still the ones they use."""
+        return sum(n for fp, n in self.broken.items() if fp == self.current)
+
+    @property
+    def lost(self) -> int:
+        """Backups that can't be restored: their species copy can't be made again."""
+        return sum(n for fp, n in self.broken.items() if fp != self.current)
 
 
 class BackupService:
@@ -138,11 +165,12 @@ class BackupService:
             )
             raise BackupError(result.message, detail=str(exc)) from exc
 
-        stamp, n = when.strftime("%Y-%m-%d_%H%M%S"), 1
-        name = f"{stamp}_{kind}"
-        while _taken(root / "snapshots", name):  # two backups within one second
+        made = when.strftime("%Y-%m-%d_%H%M%S")
+        stamp, n = made, 1
+        while _taken(root / "snapshots", stamp):  # more than one backup within a second
             n += 1
-            name = f"{stamp}-{n}_{kind}"
+            stamp = f"{made}-{n}"
+        name = f"{stamp}_{kind}"
         whole = self._paths.backup_work / f"{name}.db.part"  # the snapshot, before it's split
         try:
             whole.unlink(missing_ok=True)  # left by a backup cut off part way
@@ -150,7 +178,7 @@ class BackupService:
                 snapshot.take_snapshot(conn, whole)
                 schema = current_version(conn)
                 rel_paths = photos_repo.all_rel_paths(conn)
-            target, check, species = self._keep(root, name, whole)
+            target, check, species = self._keep(root, name, whole, when)
             copied = self._mirror_photos(root / "photos", rel_paths)
             manifest = {
                 "app_version": __version__,
@@ -161,11 +189,14 @@ class BackupService:
                 "counts": check.counts,
                 "photos_in_library": len(rel_paths),
                 "species": species,  # its species copy (None: a whole backup)
+                "whole": species is None,
             }
             (root / "snapshots" / f"{name}.json").write_text(
                 json.dumps(manifest, indent=2), encoding="utf-8"
             )
             self._rotate(root / "snapshots")
+            self._slim_older_whole(root)
+            self._prune_species(root)
             self._prune_mirror(root, rel_paths)
         except BackupError as exc:
             self._record(
@@ -221,17 +252,25 @@ class BackupService:
         return self._record(result)
 
     def _keep(
-        self, root: Path, name: str, whole: Path
+        self, root: Path, name: str, whole: Path, when: datetime
     ) -> tuple[Path, snapshot.Verification, str | None]:
         """Keep snapshot `whole` as backup `name`: as your own data, with the species copy
-        it goes with (docs/32), or whole if it can't be split. The species copy is
-        written, and checked in full, only if there's none for these species lists yet.
-        Returns the backup, its check, and its species copy's fingerprint (None: whole)."""
+        it goes with (docs/32), or whole: the first backup of the month, or a data file
+        that can't be split. Returns the backup, its check, and its species copy's
+        fingerprint (None: whole)."""
         fingerprint = backup_parts.fingerprint(whole)
-        if fingerprint is None:
+        if fingerprint is None or not _whole_this_month(root / "snapshots", when):
             target = root / "snapshots" / f"{name}.db"
             copy_atomically(whole, target)
             return target, _checked_or_removed(target), None
+        return self._keep_parts(root, name, whole, fingerprint)
+
+    def _keep_parts(
+        self, root: Path, name: str, whole: Path, fingerprint: str
+    ) -> tuple[Path, snapshot.Verification, str]:
+        """Your own tables from snapshot `whole` as backup `name`, checked. The species
+        copy is written, and checked in full, only if there's none for these species
+        lists yet (or the last one was set aside as damaged)."""
         if links := backup_parts.broken_links(whole):
             raise BackupError(
                 "The backup copy failed its check, so it was discarded. Your data is fine.",
@@ -290,9 +329,10 @@ class BackupService:
         return removed
 
     def _rotate(self, folder: Path) -> None:
-        """Keep newest-per-day (7), per-week (4), per-month (12) automatic snapshots; all manual ones."""
+        """Keep newest-per-day (7), per-week (4), per-month (12) automatic snapshots; all
+        manual ones; and the newest whole backup, which needs no species copy."""
         snaps = _snapshots_in(folder)
-        keep: set[Path] = set()
+        keep: set[Path] = set(_whole(snaps)[:1])
         days: list[str] = []
         weeks: list[str] = []
         months: list[str] = []
@@ -321,6 +361,129 @@ class BackupService:
         remove_stale_parts(folder.parent / "species")
         remove_stale_parts(folder.parent / "photos", recursive=True)
         remove_stale_parts(self._paths.backup_work)
+
+    def _slim_older_whole(self, root: Path) -> None:
+        """Rewrite as your own data and a species copy the whole backups that pruning
+        kept, but a newer whole backup has replaced (each month's first backup is
+        whole). Only those made whole by this version (manifest "whole"): backups made
+        before 1.14.0 are slimmed at start-up instead."""
+        for path in _whole(_snapshots_in(root / "snapshots"))[1:]:
+            if _manifest(path).get("whole"):
+                self._slim(root, path)
+
+    def _slim(self, root: Path, path: Path) -> Path | None:
+        """A whole backup rewritten as your own data and its species copy. The whole file
+        goes only once the new one is written and checked; if anything goes wrong it
+        stays as it was. Returns the new backup, or None if it stays whole."""
+        try:
+            fingerprint = backup_parts.fingerprint(path)
+            if fingerprint is None:
+                return None
+            target, _, _ = self._keep_parts(root, path.stem, path, fingerprint)
+        except (BackupError, OSError, sqlite3.Error) as exc:
+            log.warning("Left the whole backup %s as it was: %s", path.name, exc)
+            return None
+        try:
+            for extra in ("", "-wal", "-shm"):
+                Path(str(path) + extra).unlink(missing_ok=True)
+        except OSError as exc:  # never both kinds of the same backup
+            target.unlink(missing_ok=True)
+            log.warning("Left the whole backup %s as it was: %s", path.name, exc)
+            return None
+        manifest = _manifest(path) | {"species": fingerprint, "whole": False}
+        try:
+            write_atomically(
+                path.with_suffix(".json"),
+                lambda tmp: tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8"),
+            )
+        except OSError as exc:  # the manifest is only a description: the backup is sound
+            log.info("Couldn't update %s: %s", path.with_suffix(".json").name, exc)
+        log.info("Slimmed the whole backup %s", path.name)
+        return target
+
+    def _prune_species(self, root: Path) -> int:
+        """Remove the species copies no kept backup uses, and those set aside as damaged
+        once made again or no longer needed. If any kept backup can't be read, nothing
+        is removed this time (it might need one of them)."""
+        needed: set[str] = set()
+        try:
+            for snap in _snapshots_in(root / "snapshots"):
+                if snap.suffix == backup_parts.SUFFIX:
+                    needed.add(backup_parts.species_of(snap))
+        except (sqlite3.Error, OSError) as exc:
+            log.warning("Species copies not tidied (a backup couldn't be read): %s", exc)
+            return 0
+        removed = 0
+        for copy in backup_parts.species_copies(root):
+            remade = copy.suffix == backup_parts.SET_ASIDE and copy.with_suffix(".db").exists()
+            if copy.stem in needed and not remade:
+                continue
+            try:
+                copy.unlink()
+            except OSError as exc:
+                log.info("Left species copy %s: %s", copy.name, exc)
+                continue
+            log.info("Removed species copy %s… (no backup uses it)", copy.stem[:12])
+            removed += 1
+        return removed
+
+    def check_species_copies(self) -> SpeciesCheck:
+        """Check in full every species copy a kept backup uses (docs/32 section 4): it
+        reads every page, so it finds faults the disk made since. A damaged copy is set
+        aside: if your species lists are still the same, the next backup makes it again,
+        and the backups that use it can be restored again. One that can't be read just
+        now (the drive was unplugged) is left as it is."""
+        with self._lock:  # not while a backup is writing or removing species copies
+            root = self.folder()
+            snaps = self.snapshots()
+            uses: dict[str, int] = {}
+            for snap in snaps:
+                if snap.suffix == backup_parts.SUFFIX:
+                    try:
+                        fingerprint = backup_parts.species_of(snap)
+                    except (sqlite3.Error, OSError):
+                        continue  # not a species copy's problem
+                    uses[fingerprint] = uses.get(fingerprint, 0) + 1
+            sound, unreadable, broken = 0, 0, {}
+            for fingerprint, n in uses.items():
+                copy = backup_parts.species_copy(root, fingerprint)
+                state = backup_parts.condition(copy) if copy.exists() else backup_parts.DAMAGED
+                if state == backup_parts.SOUND:
+                    sound += 1
+                elif state == backup_parts.UNREADABLE:
+                    unreadable += 1
+                else:
+                    if copy.exists():
+                        try:
+                            backup_parts.set_aside(copy)
+                            log.warning("Species copy %s… is damaged: set aside", fingerprint[:12])
+                        except OSError as exc:
+                            log.warning("Couldn't set aside species copy %s: %s", copy.name, exc)
+                    broken[fingerprint] = n
+            current = self._current_fingerprint() if broken else None
+        whole = _whole(snaps)
+        return SpeciesCheck(
+            sound,
+            broken,
+            unreadable,
+            current,
+            restore.describe(whole[0]).created if whole else None,
+        )
+
+    def _current_fingerprint(self) -> str | None:
+        """The fingerprint of your data file's species lists now (from a snapshot: the
+        data file itself may have recent changes in its -wal side file)."""
+        work = self._paths.backup_work / "fingerprint.db.part"
+        try:
+            work.unlink(missing_ok=True)
+            with self._db.connection() as conn:
+                snapshot.take_snapshot(conn, work)
+            return backup_parts.fingerprint(work)
+        except (OSError, sqlite3.Error) as exc:
+            log.warning("Couldn't fingerprint the species lists: %s", exc)
+            return None
+        finally:
+            work.unlink(missing_ok=True)
 
     def snapshots(self) -> list[Path]:
         return _snapshots_in(self.folder() / "snapshots")
@@ -376,11 +539,42 @@ def _snapshots_in(folder: Path) -> list[Path]:
         for p in folder.iterdir()
         if p.suffix in (".db", backup_parts.SUFFIX) and SNAPSHOT_NAME.match(p.stem) and p.is_file()
     )
-    return sorted(found, key=lambda p: p.name, reverse=True)
+    return sorted(found, key=_made, reverse=True)
 
 
-def _taken(folder: Path, name: str) -> bool:
-    return any((folder / f"{name}{s}").exists() for s in (".db", backup_parts.SUFFIX))
+def _made(path: Path) -> tuple[str, int]:
+    """When a backup was made, for putting backups in order: its time, then which one it
+    was within that second ("..._101500" is the first, "..._101500-2" the second; by
+    name alone the first would sort after the second)."""
+    stamp, _, rest = path.stem.partition("_")
+    time_and_n = rest.rsplit("_", 1)[0]  # "101500" or "101500-2"
+    clock, _, n = time_and_n.partition("-")
+    return f"{stamp}_{clock}", int(n or 1)
+
+
+def _whole(snaps: list[Path]) -> list[Path]:
+    """The whole backups among `snaps` (newest first, as given)."""
+    return [p for p in snaps if p.suffix == ".db"]
+
+
+def _whole_this_month(folder: Path, when: datetime) -> bool:
+    """Whether a whole backup was made this month (UTC, as in the backups' names)."""
+    month = when.strftime("%Y-%m")
+    return any(p.name.startswith(month) for p in _whole(_snapshots_in(folder)))
+
+
+def _manifest(path: Path) -> dict:
+    try:
+        meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _taken(folder: Path, stamp: str) -> bool:
+    """Whether a backup of any kind was made at `stamp` ("2026-10-11_093012", or
+    "..._093012-2" for the second that second), so each one has its own place in order."""
+    return any(p.suffix in (".db", backup_parts.SUFFIX) for p in folder.glob(f"{stamp}_*"))
 
 
 def _checked_or_removed(path: Path, links: bool = True) -> snapshot.Verification:

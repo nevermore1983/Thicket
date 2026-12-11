@@ -1,18 +1,20 @@
 """Backups in two parts (docs/32-smaller-backups-plan.md): the species lists are kept
 once, in the backup folder's `species` folder, and each backup is only your own data."""
 
+import json
 import sqlite3
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from helpers import TODAY, jpeg_with_gps, taxon_id
 from wildlife.context import AppContext
 from wildlife.data import backup_parts, snapshot
-from wildlife.data.restore import apply_pending_restore, check, latest_backup
+from wildlife.data.restore import apply_pending_restore, check, latest_backup, request_restore
 from wildlife.domain.errors import BackupError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
+from wildlife.services.health import OK, PROBLEM, WARNING
 
 
 def add(ctx, name="Erithacus rubecula", day=date(2026, 5, 3), **kw):
@@ -68,6 +70,39 @@ def seen_by_backups(monkeypatch, tmp_path) -> list:
     return copies
 
 
+def in_parts(ctx, kind="manual"):
+    """Back up as your own data and a species copy: the first backup of the month is
+    whole, so that one is made first if needed. Returns the new backup."""
+    if not any(p.suffix == ".db" for p in ctx.backup.snapshots()):
+        ctx.backup.backup_now("auto")
+    ctx.backup.backup_now(kind)
+    newest = ctx.backup.snapshots()[0]
+    assert newest.suffix == ".backup"
+    return newest
+
+
+def species_files(ctx) -> list[str]:
+    """The species copies in the backup folder ("<fingerprint>.db", or ".damaged")."""
+    folder = ctx.backup.folder() / "species"
+    return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+
+
+def manifest(path) -> dict:
+    return json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+
+
+def change_species_lists_in(copy) -> None:
+    """Change a species copy without any sign of damage: only its fingerprint shows it."""
+    conn = sqlite3.connect(copy)
+    conn.execute("UPDATE taxon SET common_name = 'Changed' WHERE id = (SELECT MIN(id) FROM taxon)")
+    conn.commit()
+    conn.close()
+
+
+def last_month() -> str:
+    return (datetime.now(UTC).replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
 def whole_copy(ctx, path):
     """The data file as it is now, for comparing with a restore later."""
     with ctx.db.connection() as conn:
@@ -77,6 +112,7 @@ def whole_copy(ctx, path):
 def test_a_restore_gives_back_every_row_exactly(ctx, paths, tmp_path, monkeypatch):
     seen = seen_by_backups(monkeypatch, tmp_path)
     gone = add(ctx, "Vulpes vulpes", notes="an old fox earth")
+    ctx.backup.backup_now("auto")  # the month's whole backup
     ctx.backup.backup_now("auto")  # makes the species copy, holding the data as it was then
     robin = add(ctx, notes="by the garden pond", location_text="Old orchard")
     add(ctx, "Vulpes vulpes", notes="crossing the lane at dusk")
@@ -87,7 +123,7 @@ def test_a_restore_gives_back_every_row_exactly(ctx, paths, tmp_path, monkeypatc
     ctx.settings.update(theme="dark")
     ctx.backup.backup_now("manual")  # the backup to restore: the same species copy
     first = ctx.backup.backups()[0].path
-    assert first.suffix == ".backup" and len(list((ctx.backup.folder() / "species").iterdir())) == 1
+    assert first.suffix == ".backup" and len(species_files(ctx)) == 1
     then = seen[-1]  # the data file as this backup saw it
 
     # After the backup: new and removed sightings, a new setting, and new species lists
@@ -96,7 +132,7 @@ def test_a_restore_gives_back_every_row_exactly(ctx, paths, tmp_path, monkeypatc
     ctx.settings.update(theme="light")
     ctx.catalogue.add_species("Erithacus akahige", "Japanese Robin")
     ctx.backup.backup_now("manual")
-    assert len(list((ctx.backup.folder() / "species").iterdir())) == 2
+    assert len(species_files(ctx)) == 2
 
     ctx.backup.request_restore(first)
     ctx.close()
@@ -124,14 +160,15 @@ def test_a_restore_gives_back_every_row_exactly(ctx, paths, tmp_path, monkeypatc
 
 def test_backups_share_one_copy_of_the_species_lists(ctx):
     add(ctx)
-    ctx.backup.backup_now("manual")
+    ctx.backup.backup_now("manual")  # the month's whole backup
     add(ctx, "Vulpes vulpes")
     ctx.backup.backup_now("auto")
+    ctx.backup.backup_now("manual")
     root = ctx.backup.folder()
-    species = list((root / "species").iterdir())
+    (species,) = species_files(ctx)
     backups = ctx.backup.snapshots()
-    assert len(species) == 1 and [p.suffix for p in backups] == [".backup", ".backup"]
-    assert {backup_parts.species_of(p) for p in backups} == {species[0].stem}
+    assert [p.suffix for p in backups] == [".backup", ".backup", ".db"]
+    assert {backup_parts.species_of(p) for p in backups[:2]} == {species.removesuffix(".db")}
     conn = snapshot.open_read_only(backups[0])
     try:
         kept = {r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
@@ -148,16 +185,11 @@ def test_backups_share_one_copy_of_the_species_lists(ctx):
 
 def test_a_backup_whose_species_lists_are_missing_or_changed_is_refused(ctx, paths):
     add(ctx)
-    ctx.backup.backup_now("manual")
-    backup = ctx.backup.snapshots()[0]
+    backup = in_parts(ctx)
     species = backup_parts.species_copy_of(backup)
     check(backup)  # sound to begin with
 
-    # Changed without any sign of damage: only the fingerprint shows it
-    conn = sqlite3.connect(species)
-    conn.execute("UPDATE taxon SET common_name = 'Changed' WHERE id = (SELECT MIN(id) FROM taxon)")
-    conn.commit()
-    conn.close()
+    change_species_lists_in(species)
     with pytest.raises(BackupError) as refused:
         check(backup)
     assert "species lists kept with this backup are damaged" in refused.value.user_message
@@ -169,13 +201,13 @@ def test_a_backup_whose_species_lists_are_missing_or_changed_is_refused(ctx, pat
     with pytest.raises(BackupError):
         ctx.backup.request_restore(backup)
     ctx.close()
-    assert latest_backup(paths) is None  # never offered at start-up either
+    # At start-up, with a damaged data file, the whole backup is offered instead
+    assert latest_backup(paths).path.suffix == ".db"
 
 
 def test_a_backup_that_doesnt_fit_its_species_lists_changes_nothing(ctx, paths):
     add(ctx)
-    ctx.backup.backup_now("manual")
-    backup = ctx.backup.snapshots()[0]
+    backup = in_parts(ctx)
     ctx.backup.request_restore(backup)
     ctx.close()
     conn = sqlite3.connect(backup)  # a backup that no longer matches (as if edited)
@@ -191,9 +223,9 @@ def test_a_backup_that_doesnt_fit_its_species_lists_changes_nothing(ctx, paths):
 
 def test_whole_backups_from_before_still_restore(ctx, paths, tmp_path):
     add(ctx)
-    old = ctx.backup.folder() / "snapshots" / "2026-11-30_101500_auto.db"
+    old = ctx.backup.folder() / "snapshots" / f"{datetime.now(UTC):%Y-%m}-01_000000_auto.db"
     old.parent.mkdir(parents=True, exist_ok=True)
-    whole_copy(ctx, old)  # as Thicket made them before 1.14.0
+    whole_copy(ctx, old)  # as Thicket made them before 1.14.0 (it's this month's whole one)
     add(ctx, "Vulpes vulpes")
     ctx.backup.backup_now("manual")
     assert [p.suffix for p in ctx.backup.snapshots()] == [".backup", ".db"]
@@ -209,14 +241,16 @@ def test_whole_backups_from_before_still_restore(ctx, paths, tmp_path):
 def test_a_data_file_that_cant_be_split_is_backed_up_whole(ctx, monkeypatch):
     monkeypatch.setattr(backup_parts, "fingerprint", lambda path: None)
     add(ctx)
-    result = ctx.backup.backup_now("manual")
-    assert result.ok and result.snapshot.endswith(".db")
-    assert not (ctx.backup.folder() / "species").exists()
+    for kind in ("auto", "manual"):
+        result = ctx.backup.backup_now(kind)
+        assert result.ok and result.snapshot.endswith(".db")
+    assert species_files(ctx) == []
     check(ctx.backup.snapshots()[0])
 
 
 def test_a_sighting_of_a_missing_species_fails_the_backup(ctx, paths):
     add(ctx)
+    ctx.backup.backup_now("auto")  # the month's whole backup
     conn = sqlite3.connect(paths.database)  # (this connection doesn't enforce the links)
     conn.execute("UPDATE sighting SET taxon_id = 999999")
     conn.commit()
@@ -224,6 +258,124 @@ def test_a_sighting_of_a_missing_species_fails_the_backup(ctx, paths):
     with pytest.raises(BackupError) as failed:
         ctx.backup.backup_now("manual")
     assert "discarded" in failed.value.user_message
-    root = ctx.backup.folder()
-    assert list((root / "snapshots").iterdir()) == [] and not (root / "species").exists()
+    assert [p.suffix for p in ctx.backup.snapshots()] == [".db"] and species_files(ctx) == []
     assert list(ctx.paths.backup_work.iterdir()) == []
+
+
+# ---- housekeeping (step 2) ---------------------------------------------------------
+
+
+def test_the_first_backup_of_each_month_is_whole_and_the_one_before_is_slimmed(ctx, paths):
+    add(ctx)
+    ctx.backup.backup_now("manual")
+    ctx.backup.backup_now("auto")
+    first, second = ctx.backup.snapshots()[::-1]
+    assert first.suffix == ".db" and manifest(first)["whole"] is True
+    assert second.suffix == ".backup" and manifest(second)["whole"] is False
+    folder = first.parent
+    for f in list(folder.iterdir()):  # as if both were made last month
+        f.rename(folder / f"{last_month()}-15{f.name[10:]}")
+    add(ctx, "Vulpes vulpes")
+
+    ctx.backup.backup_now("auto")  # this month's first: whole
+    newest, *older = ctx.backup.snapshots()
+    assert newest.suffix == ".db" and newest.name.startswith(f"{datetime.now(UTC):%Y-%m}")
+    # Last month's whole (manual: kept for good) is now your own data and its species copy
+    assert sorted(p.suffix for p in older) == [".backup", ".backup"]
+    slimmed = folder / f"{last_month()}-15{first.name[10:]}".replace(".db", ".backup")
+    (species,) = species_files(ctx)
+    assert manifest(slimmed)["whole"] is False
+    assert manifest(slimmed)["species"] == backup_parts.species_of(slimmed) == species[:-3]
+
+    ctx.backup.request_restore(slimmed)
+    ctx.close()
+    assert apply_pending_restore(paths).ok
+    assert len(rows(paths.database)["sighting"]) == 1  # as it was then
+
+
+def test_the_newest_whole_backup_is_always_kept(ctx):
+    add(ctx)
+    ctx.backup.backup_now("auto")
+    for _ in range(3):  # later the same day: pruning keeps only the day's newest
+        ctx.backup.backup_now("auto")
+    assert [p.suffix for p in ctx.backup.snapshots()] == [".backup", ".db"]
+
+
+def test_species_copies_no_backup_uses_are_removed(ctx):
+    add(ctx)
+    in_parts(ctx, "auto")
+    (a,) = species_files(ctx)
+    ctx.catalogue.add_species("Erithacus akahige", "Japanese Robin")
+    ctx.backup.backup_now("auto")  # the day's earlier backup goes, and with it copy a
+    (b,) = species_files(ctx)
+    assert b != a
+
+    # While a kept backup can't be read, nothing is removed: it might need one of them
+    snapshots = ctx.backup.folder() / "snapshots"
+    (snapshots / "2026-01-05_120000_manual.backup").write_bytes(b"not a backup" * 100)
+    ctx.catalogue.add_species("Turdus celaenops", "Izu Thrush")
+    ctx.backup.backup_now("auto")
+    assert b in species_files(ctx) and len(species_files(ctx)) == 2
+
+
+def test_the_health_check_reads_every_species_copy(ctx):
+    add(ctx)
+    in_parts(ctx)
+    findings = ctx.health.check().findings
+    assert any(f.level == OK and "species lists kept" in f.title for f in findings)
+
+
+def test_a_damaged_species_copy_is_set_aside_and_made_again(ctx):
+    add(ctx)
+    backup = in_parts(ctx)
+    (name,) = species_files(ctx)
+    change_species_lists_in(ctx.backup.folder() / "species" / name)
+
+    (found_it,) = [f for f in ctx.health.check().findings if "species lists" in f.title]
+    assert found_it.level == PROBLEM and found_it.action == "backup_now"
+    assert "1 backup" in found_it.title
+    assert species_files(ctx) == [name.replace(".db", ".damaged")]
+    with pytest.raises(BackupError) as refused:
+        check(backup)
+    assert "damaged" in refused.value.user_message
+
+    ctx.backup.backup_now("manual")  # makes it again, from the data file
+    assert species_files(ctx) == [name]
+    check(backup)  # the earlier backup can be restored again
+
+
+def test_a_damaged_species_copy_of_lists_since_changed_is_reported(ctx):
+    add(ctx)
+    in_parts(ctx)
+    (name,) = species_files(ctx)
+    change_species_lists_in(ctx.backup.folder() / "species" / name)
+    ctx.catalogue.add_species("Erithacus akahige", "Japanese Robin")
+
+    (found_it,) = [f for f in ctx.health.check().findings if "can't be restored" in f.title]
+    assert found_it.level == WARNING and found_it.action is None
+    assert found_it.title == "1 older backup can't be restored"
+    assert "whole backup of" in found_it.detail
+
+
+def test_a_species_copy_that_cant_be_read_just_now_is_left_alone(ctx, monkeypatch):
+    add(ctx)
+    in_parts(ctx)
+    before = species_files(ctx)
+    monkeypatch.setattr(backup_parts, "condition", lambda copy: backup_parts.UNREADABLE)
+    (found_it,) = [f for f in ctx.health.check().findings if "species lists" in f.title]
+    assert found_it.level == WARNING and "connected" in found_it.detail
+    assert species_files(ctx) == before
+
+
+def test_a_damaged_data_file_is_restored_from_the_newest_backup_in_parts(ctx, paths):
+    add(ctx)
+    in_parts(ctx)
+    add(ctx, "Vulpes vulpes")
+    newest = in_parts(ctx)
+    ctx.close()
+    paths.database.write_bytes(b"damaged" * 1000)
+    found_it = latest_backup(paths)
+    assert found_it.path == newest and found_it.sightings == 2
+    request_restore(paths, found_it.path)
+    assert apply_pending_restore(paths).ok
+    assert len(rows(paths.database)["sighting"]) == 2

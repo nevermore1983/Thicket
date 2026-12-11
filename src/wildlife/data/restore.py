@@ -113,7 +113,14 @@ def _check_species_copy(backup: Path) -> None:
     """The species copy a .backup file goes with is there, sound, and still holds the
     species lists it was kept for (its fingerprint is its name)."""
     species = backup_parts.species_copy_of(backup)
-    if not snapshot.verify(species).ok or backup_parts.fingerprint(species) != species.stem:
+    state = backup_parts.condition(species)
+    if state == backup_parts.UNREADABLE:
+        raise BackupError(
+            "The species lists kept with this backup couldn't be read. Is the backup drive "
+            "connected?",
+            detail=str(species),
+        )
+    if state == backup_parts.DAMAGED:
         raise BackupError(
             "The species lists kept with this backup are damaged, so it can't be "
             "restored. Try an older one.",

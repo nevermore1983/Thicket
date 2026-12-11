@@ -73,8 +73,10 @@ def test_backups_are_single_files(ctx):
     """A snapshot must not leave -wal/-shm side files behind once it's been verified."""
     add(ctx)
     ctx.backup.backup_now("manual")
+    ctx.backup.backup_now("manual")  # the first of the month is whole; then in parts
     root = ctx.backup.folder()
-    assert sorted(p.suffix for p in (root / "snapshots").iterdir()) == [".backup", ".json"]
+    suffixes = sorted(p.suffix for p in (root / "snapshots").iterdir())
+    assert suffixes == [".backup", ".db", ".json", ".json"]
     assert [p.suffix for p in (root / "species").iterdir()] == [".db"]
     assert list(ctx.paths.backup_work.iterdir()) == []  # the working copy is gone too
 

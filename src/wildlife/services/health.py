@@ -227,6 +227,7 @@ class HealthService:
                 )
             else:
                 out.append(Finding(OK, "Backups are up to date"))
+        out += self._species_copies()
         if self._backup.uses_default_folder():
             out.append(
                 Finding(
@@ -238,6 +239,50 @@ class HealthService:
                     "Choose folder…",
                 )
             )
+        return out
+
+    def _species_copies(self) -> list[Finding]:
+        """The species lists kept once for all the backups (docs/32): every copy in use is
+        read in full, as one damaged copy would affect every backup that uses it."""
+        check = self._backup.check_species_copies()
+        out: list[Finding] = []
+        if check.remade_next:
+            out.append(
+                Finding(
+                    PROBLEM,
+                    f"The species lists kept for {_n(check.remade_next, 'backup', 'backups')} "
+                    "were damaged or missing",
+                    "Your data file still has the same species lists, so backing up makes "
+                    "them again, and those backups can be restored again.",
+                    "backup_now",
+                    "Back up now",
+                )
+            )
+        if check.lost:
+            whole = (
+                f" Your whole backup of {check.whole.astimezone():%d %b %Y} isn't affected."
+                if check.whole
+                else ""
+            )
+            out.append(
+                Finding(
+                    WARNING,
+                    f"{_n(check.lost, 'older backup', 'older backups')} can't be restored",
+                    "The species lists kept for them were damaged or missing, and yours have "
+                    "changed since, so they can't be made again. Newer backups aren't "
+                    f"affected.{whole}",
+                )
+            )
+        if check.unreadable:
+            out.append(
+                Finding(
+                    WARNING,
+                    "The species lists kept for some backups couldn't be read",
+                    "Is the backup drive connected? Check again when it is.",
+                )
+            )
+        if check.sound and not out:
+            out.append(Finding(OK, "The species lists kept for your backups are sound"))
         return out
 
     def _species_list(self) -> Finding:
