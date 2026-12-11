@@ -2,6 +2,23 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.14.0
+
+**Backups take far less room.** Nearly all of your data file is the species lists: the UK's and each region you've added. Every backup used to copy them again, so with 14 regions each backup was over 400 MB. Now each backup holds only your own data (sightings, places, outings, photo details and settings): a few MB. The species lists are kept once, in the backup folder's **species** folder, and shared by every backup made while they stay the same. They're copied again only when they change, such as when you add or update a region. In a simulated year of daily backups with 14 regions, the backups kept took 2.2 GB instead of 8.8 GB when the lists changed 3 times, and 5.2 GB when they changed every month.
+
+- **Your backups from before 1.14.0 are made smaller too,** in the background, the first time 1.14.0 starts. Each is rewritten and compared row by row with the original, and only then is the original removed. Thicket says how much room that freed. If you close Thicket meanwhile, it carries on next time.
+- **One whole backup is kept as well.** The first backup of each month is still a complete copy, so there's always a recent backup that needs nothing else.
+- **Backing up is quicker:** 2.5 s instead of 5 s with 14 regions. The species lists are only copied and checked when they've changed.
+- **The health check reads the kept species lists in full.** If a copy is ever damaged, it says so, and **Back up now** makes it again, so the backups that use it can be restored again.
+- **Backups made by 1.14.0 need 1.14.0 or later to restore them.** Older versions don't see them at all, so they can't restore one wrongly. Backups made before 1.14.0 can be restored by any version, as before.
+- **Moving to a new PC** works as before: copy the whole backup folder. The species lists are kept beside the backups, as the photos are.
+
+Also:
+
+- **Checkboxes you can see on the dark theme.** A checkbox's edge was hardly darker than the page: 1.1:1 on the dark theme and 1.7:1 on the light one, where controls need 3:1. It's now drawn in the theme's own colours (4.7:1 or more), and a ticked box shows the accent colour with a tick. Turned off, a checkbox keeps its tick and a radio button its dot, in grey. Before, a turned-off chosen radio button looked unchosen.
+- **Old safety copies are removed.** Before an upgrade changes your data file, or a restore replaces it, Thicket keeps a copy of it as it was: 400 MB with many regions. None was ever removed. Now the newest 3 stay, and every one from the last 90 days; older ones go once your data file has passed its start-up check.
+- **The health check's buttons stay in view** beside a long list of file names, such as missing photos. Before, long names made the window wider than the screen and pushed the buttons out of sight. Each name is now shortened in the middle to fit; point at the list to see them all, or right-click it to copy them.
+
 ## 1.13.2
 
 - **Thicket opens faster with several regions installed.** Each time it starts, Thicket checks your data file for damage. With many regions' species installed, that check took a few seconds, and the window waited for it. Now the window opens straight away and the check runs behind it. The start-up backup waits until the check has passed, so a damaged file is never backed up over a good copy. If it is damaged, Thicket offers to restore a backup, as before.
