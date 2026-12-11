@@ -6,16 +6,19 @@ from __future__ import annotations
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QEvent, Qt, QUrl, Signal
+from PySide6.QtGui import QContextMenuEvent, QDesktopServices, QResizeEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QProgressBar,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -28,6 +31,47 @@ from wildlife.ui.theme.manager import ThemeManager
 from wildlife.ui.workers import run_in_background
 
 ICONS = {OK: "check", "warning": "alert", PROBLEM: "alert"}
+SHOWN = 5  # names listed under a finding; the rest are in the tooltip
+
+
+class NameList(QLabel):
+    """The names a finding lists (file paths, mostly), one per line, each shortened in
+    the middle to fit, so both ends stay readable. A long name never makes the window
+    wider than it is, so the fix button beside it stays in view. The full names are in
+    the tooltip, and "Copy names" (right-click) copies them."""
+
+    def __init__(self, names: tuple[str, ...]) -> None:
+        super().__init__()
+        self.names = names
+        self.setToolTip("\n".join(names))
+        # Ignored: the row doesn't ask for the names' full width, it gives them what's left
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._fit()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+    def _fit(self) -> None:
+        metrics, width = self.fontMetrics(), max(self.width(), 40)
+        shown = [
+            metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, width)
+            for name in self.names[:SHOWN]
+        ]
+        self.setText("\n".join(shown + (["…"] if len(self.names) > SHOWN else [])))
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        menu = QMenu(self)
+        menu.addAction("Copy names", self.copy_all)
+        menu.exec(event.globalPos())
+
+    def copy_all(self) -> None:
+        QApplication.clipboard().setText("\n".join(self.names))
 
 
 class HealthDialog(QDialog):
@@ -53,7 +97,7 @@ class HealthDialog(QDialog):
         self.progress.setTextVisible(False)
         self.progress.setFixedHeight(8)
         v.addWidget(self.progress)
-        scroll = QScrollArea()
+        self.scroll = scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet(
@@ -141,9 +185,8 @@ class HealthDialog(QDialog):
             detail.setWordWrap(True)
             text.addWidget(detail)
         if f.items:
-            items = QLabel("\n".join(f.items[:5]) + ("\n…" if len(f.items) > 5 else ""))
+            items = NameList(f.items)
             items.setProperty("role", "caption")
-            items.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             text.addWidget(items)
         h.addLayout(text, 1)
         if f.action:
