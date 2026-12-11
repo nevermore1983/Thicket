@@ -332,7 +332,9 @@ WildLife Backups\
 └─ photos\…                          mirror of the library: add-only, same relative paths
 ```
 
-**Rotation** is "grandfather-father-son": keep the newest **7 daily, 4 weekly, 12 monthly** snapshots, **all manual** ones, and the last **5 pre-migration/pre-restore** ones.
+**Rotation** is "grandfather-father-son": keep the newest **7 daily, 4 weekly, 12 monthly** snapshots and **all manual** ones.
+
+**Safety copies** (the data as it was before an upgrade or a restore) are kept in the data folder's `safety-copies`, not here. Since December 2026 the newest **3** stay, and every one from the last **90 days**; older ones are removed once the data file has passed its start-up check (`BackupService.tidy_safety_copies`). Before then, none was ever removed. `-damaged` folders (a file too damaged to read, kept as it was) are never removed.
 
 **Restore:**
 1. Verify the chosen snapshot against its manifest, then integrity and foreign-key checks.
