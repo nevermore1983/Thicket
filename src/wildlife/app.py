@@ -221,7 +221,7 @@ def _after_start(ctx: AppContext, theme, window, restored=None) -> None:
 
 def _start_jobs(ctx: AppContext, theme, window) -> None:
     """Once the data file has passed its check: install the species list if needed, empty
-    the recycle bins of old items, and back up if one is due."""
+    the recycle bins of old items, remove old safety copies, and back up if one is due."""
     from wildlife.ui.dialogs import FirstRunDialog
 
     if ctx.catalogue.needs_install():
@@ -236,6 +236,7 @@ def _start_jobs(ctx: AppContext, theme, window) -> None:
         log.info("Emptied %d old sightings from the recycle bin", removed)
     ctx.outings.purge_deleted()
     ctx.photos.purge_recycle_bin()  # after sightings: their unused photos go with them
+    ctx.backup.tidy_safety_copies()
     if ctx.backup.is_due():
         window.backup_now("auto")
 

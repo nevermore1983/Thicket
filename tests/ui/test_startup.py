@@ -3,7 +3,7 @@
 The real dialog is built; only the click is pretended (QMessageBox.exec is replaced by
 picking one of its buttons), so the text, the buttons and what they do are all tested."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from PySide6.QtGui import QDesktopServices
@@ -116,3 +116,17 @@ def test_a_damaged_file_found_after_opening_offers_a_backup_and_changes_nothing(
     assert seen["text"] == DAMAGED and "Close" in seen["buttons"]
     assert "safety copy" in seen["info"]
     assert ran == []  # no backup of a damaged file, and nothing emptied from the bins
+
+
+def test_start_up_jobs_remove_old_safety_copies(window, monkeypatch):
+    ctx = window.ctx
+    monkeypatch.setattr(ctx.catalogue, "needs_install", lambda: False)
+    monkeypatch.setattr(ctx.backup, "is_due", lambda: False)
+    folder = ctx.paths.internal_backups
+    old = folder / "2025-01-01_090000_before-upgrade-v8-to-v9.db"
+    old.write_bytes(b"x")
+    for n in range(3):  # three newer ones
+        (folder / f"{datetime.now(UTC):%Y-%m-%d}_09000{n}_before-restore.db").write_bytes(b"x")
+    app._start_jobs(ctx, window.theme, window)
+    assert not old.exists()
+    assert len(list(folder.glob("*.db"))) == 3

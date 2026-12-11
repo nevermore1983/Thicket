@@ -146,6 +146,47 @@ def test_rotation_keeps_daily_weekly_monthly_and_manual(ctx):
     assert len(kept) <= 1 + 7 + 4 + 12
 
 
+# ---- safety copies (made before an upgrade or a restore) -------------------------------
+def test_old_safety_copies_go_but_the_newest_three_and_recent_ones_stay(ctx, paths):
+    folder = paths.internal_backups
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+
+    def made(days_ago: int, label: str) -> Path:
+        path = folder / f"{now - timedelta(days=days_ago):%Y-%m-%d_%H%M%S}_{label}.db"
+        path.write_bytes(b"x")
+        return path
+
+    newest = [
+        made(5, "before-upgrade-v9-to-v10"),
+        made(100, "before-restore"),
+        made(200, "before-upgrade-v8-to-v9"),  # old, but one of the newest three
+    ]
+    old_restore, old_upgrade = made(250, "before-restore"), made(300, "before-upgrade-v7-to-v8")
+    side = Path(f"{old_restore}-wal")
+    side.write_bytes(b"x")
+    damaged = folder / f"{now - timedelta(days=400):%Y-%m-%d_%H%M%S}_before-restore-damaged"
+    damaged.mkdir()
+    (damaged / "wildlife.db").write_bytes(b"x")
+    yours = folder / "2020-01-01_090000_my-own-copy.db"  # not a name Thicket gives
+    yours.write_bytes(b"x")
+
+    removed = ctx.backup.tidy_safety_copies(now)
+    assert set(removed) == {old_restore, old_upgrade}
+    assert not old_restore.exists() and not old_upgrade.exists() and not side.exists()
+    assert all(p.exists() for p in newest)
+    assert (damaged / "wildlife.db").exists() and yours.exists()  # never touched
+    assert ctx.backup.tidy_safety_copies(now) == []  # nothing more to do
+
+
+def test_safety_copies_from_the_last_three_months_all_stay(ctx, paths):
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    for days_ago in (1, 20, 40, 60, 89):
+        when = now - timedelta(days=days_ago)
+        (paths.internal_backups / f"{when:%Y-%m-%d_%H%M%S}_before-restore.db").write_bytes(b"x")
+    assert ctx.backup.tidy_safety_copies(now) == []
+    assert len(list(paths.internal_backups.glob("*.db"))) == 5
+
+
 # ---- the backup's photo folder ---------------------------------------------------------
 def test_backup_drops_photo_copies_no_kept_backup_needs(ctx, tmp_path):
     """The backup's photo folder only ever grew. A copy is now removed once neither your

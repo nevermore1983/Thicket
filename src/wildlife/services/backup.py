@@ -38,6 +38,12 @@ KEEP_DAILY, KEEP_WEEKLY, KEEP_MONTHLY = 7, 4, 12
 SNAPSHOT_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?_[a-z]+$")
 # A photo in the library (and its backup copy) is named by its content hash
 LIBRARY_FILE = re.compile(r"^[0-9a-f]{64}\.[a-z0-9]+$")
+# Safety copies, in the data folder's safety-copies: the data as it was before an upgrade
+# changed it ("2026-12-05_101500_before-upgrade-v9-to-v10.db") or a restore replaced it
+# ("..._before-restore.db"). A "-damaged" folder (a file too damaged to read, kept as it
+# was, in case it can be rescued) and anything else there are never touched.
+SAFETY_COPY_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2}_\d{6})_before-(restore|upgrade-v\d+-to-v\d+)$")
+KEEP_SAFETY_COPIES, KEEP_SAFETY_DAYS = 3, 90
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,6 +297,36 @@ class BackupService:
 
     def snapshots(self) -> list[Path]:
         return _snapshots_in(self.folder() / "snapshots")
+
+    def tidy_safety_copies(self, now: datetime | None = None) -> list[Path]:
+        """Remove old safety copies. Each is a whole copy of the data file (400 MB with
+        many regions), and none was ever removed. The newest 3 stay, and every one from the
+        last 90 days: one made before a restore may hold the only copy of changes made
+        since that backup. Returns those removed. Run only once the data file has passed
+        its check: if it's damaged, an old copy may be wanted."""
+        folder = self._paths.internal_backups
+        if not folder.is_dir():
+            return []
+        copies = sorted(
+            (p for p in folder.glob("*.db") if p.is_file() and SAFETY_COPY_NAME.match(p.stem)),
+            reverse=True,  # newest first: the names start with a sortable time
+        )
+        now = now or datetime.now(UTC)
+        removed = []
+        for path in copies[KEEP_SAFETY_COPIES:]:
+            stamp = SAFETY_COPY_NAME.match(path.stem)[1]
+            made = datetime.strptime(stamp, "%Y-%m-%d_%H%M%S").replace(tzinfo=UTC)
+            if now - made <= timedelta(days=KEEP_SAFETY_DAYS):
+                continue
+            try:
+                snapshot.remove(path)
+            except OSError as exc:  # e.g. open in another program: try again next time
+                log.warning("Couldn't remove the old safety copy %s: %s", path.name, exc)
+                continue
+            log.info("Removed an old safety copy: %s", path.name)
+            removed.append(path)
+        remove_stale_parts(folder)  # safety copies interrupted before they finished
+        return removed
 
     # ---- restoring -------------------------------------------------------------------
     def backups(self) -> list[restore.BackupInfo]:
