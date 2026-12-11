@@ -14,6 +14,7 @@ newest whole backup is always kept: it doesn't depend on any species copy.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -64,6 +65,12 @@ class BackupResult:
 
 
 @dataclass(frozen=True, slots=True)
+class SlimResult:
+    slimmed: int  # whole backups rewritten as your own data and a species copy
+    freed: int  # bytes
+
+
+@dataclass(frozen=True, slots=True)
 class SpeciesCheck:
     """What `BackupService.check_species_copies` found."""
 
@@ -92,6 +99,7 @@ class BackupService:
         self._paths, self._db, self._events, self._settings = paths, db, events, settings
         self._changed_since_backup = False
         self._lock = threading.Lock()
+        self._stop_slimming = threading.Event()
         events.subscribe(self._on_change)
 
     def _on_change(self, event) -> None:
@@ -362,6 +370,37 @@ class BackupService:
         remove_stale_parts(folder.parent / "photos", recursive=True)
         remove_stale_parts(self._paths.backup_work)
 
+    def slim_old_backups(self) -> SlimResult:
+        """Choice 2 (docs/32): rewrite every whole backup but the newest as your own data
+        and a species copy, then remove the whole one. Run in the background at start-up:
+        the first time 1.14.0 starts it slims the backups made before then.
+
+        One backup at a time, letting go in between, so a backup asked for meanwhile (the
+        backup on exit, say) waits for one at most. Stops when Thicket closes
+        (`stop_slimming`); the rest are done the next time it starts. One that can't be
+        slimmed stays whole, as it was."""
+        self._stop_slimming.clear()
+        root, tried, slimmed = self.folder(), set(), 0
+        before = _usage(root)
+        while not self._stop_slimming.is_set():
+            with self._lock:
+                left = [p for p in _whole(_snapshots_in(root / "snapshots"))[1:] if p not in tried]
+                if not left:
+                    break
+                tried.add(left[0])
+                slimmed += self._slim(root, left[0]) is not None
+        if slimmed:
+            with self._lock:
+                self._prune_species(root)
+        freed = max(before - _usage(root), 0)
+        if slimmed:
+            log.info("Slimmed %d whole backups: %.0f MB freed", slimmed, freed / 1e6)
+        return SlimResult(slimmed, freed)
+
+    def stop_slimming(self) -> None:
+        """Thicket is closing: `slim_old_backups` stops after the backup it's on."""
+        self._stop_slimming.set()
+
     def _slim_older_whole(self, root: Path) -> None:
         """Rewrite as your own data and a species copy the whole backups that pruning
         kept, but a newer whole backup has replaced (each month's first backup is
@@ -380,6 +419,9 @@ class BackupService:
             if fingerprint is None:
                 return None
             target, _, _ = self._keep_parts(root, path.stem, path, fingerprint)
+            if not backup_parts.same_own_rows(path, target):  # before the whole one goes
+                target.unlink(missing_ok=True)
+                raise BackupError("Its slimmed form didn't hold exactly the same data.")
         except (BackupError, OSError, sqlite3.Error) as exc:
             log.warning("Left the whole backup %s as it was: %s", path.name, exc)
             return None
@@ -561,6 +603,16 @@ def _whole_this_month(folder: Path, when: datetime) -> bool:
     """Whether a whole backup was made this month (UTC, as in the backups' names)."""
     month = when.strftime("%Y-%m")
     return any(p.name.startswith(month) for p in _whole(_snapshots_in(folder)))
+
+
+def _usage(root: Path) -> int:
+    """Bytes the backups and species copies take up (not the photo copies)."""
+    total = 0
+    for folder in (root / "snapshots", root / "species"):
+        for f in folder.iterdir() if folder.is_dir() else []:
+            with contextlib.suppress(OSError):  # removed meanwhile
+                total += f.stat().st_size
+    return total
 
 
 def _manifest(path: Path) -> dict:

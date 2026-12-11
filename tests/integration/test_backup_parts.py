@@ -2,14 +2,17 @@
 once, in the backup folder's `species` folder, and each backup is only your own data."""
 
 import json
+import shutil
 import sqlite3
+import threading
+import time
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from helpers import TODAY, jpeg_with_gps, taxon_id
 from wildlife.context import AppContext
-from wildlife.data import backup_parts, snapshot
+from wildlife.data import backup_parts, migrate, snapshot
 from wildlife.data.restore import apply_pending_restore, check, latest_backup, request_restore
 from wildlife.domain.errors import BackupError
 from wildlife.domain.filters import SightingFilter
@@ -379,3 +382,193 @@ def test_a_damaged_data_file_is_restored_from_the_newest_backup_in_parts(ctx, pa
     request_restore(paths, found_it.path)
     assert apply_pending_restore(paths).ok
     assert len(rows(paths.database)["sighting"]) == 2
+
+
+# ---- backups made before 1.14.0 (step 3) ----------------------------------------------
+
+
+def old_backup(ctx, stamp: str, tmp_path) -> tuple:
+    """A whole backup as Thicket made them before 1.14.0 (a manual one, so pruning keeps
+    it), with a copy of it kept aside to compare with later."""
+    folder = ctx.backup.folder() / "snapshots"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = whole_copy(ctx, folder / f"{stamp}_manual.db")
+    with ctx.db.connection() as conn:
+        n = conn.execute("SELECT COUNT(*) FROM sighting").fetchone()[0]
+    path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "app_version": "1.13.2",
+                "created_utc": f"{stamp[:10]}T09:00:00+00:00",
+                "kind": "manual",
+                "integrity": "ok",
+                "counts": {"sighting": n},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path, rows(whole_copy(ctx, tmp_path / f"{stamp}-as-made.db"))
+
+
+def test_whole_backups_from_before_are_slimmed_and_restore_as_they_were(ctx, tmp_path):
+    add(ctx)
+    a = old_backup(ctx, "2026-08-01_090000", tmp_path)
+    add(ctx, "Vulpes vulpes")
+    b = old_backup(ctx, "2026-09-01_090000", tmp_path)  # the same species lists as a
+    ctx.catalogue.add_species("Erithacus akahige", "Japanese Robin")
+    c = old_backup(ctx, "2026-10-01_090000", tmp_path)  # new species lists
+    newest = old_backup(ctx, "2026-11-01_090000", tmp_path)
+
+    result = ctx.backup.slim_old_backups()
+    assert result.slimmed == 3  # (the space it frees is measured on a big library: docs/32)
+    suffixes = [p.suffix for p in ctx.backup.snapshots()]
+    assert suffixes == [".db", ".backup", ".backup", ".backup"]  # the newest stays whole
+    assert newest[0].exists() and not any(p.exists() for p, _ in (a, b, c))
+    assert len(species_files(ctx)) == 2  # a and b share theirs
+    for path, as_made in (a, b, c):
+        slimmed = path.with_suffix(".backup")
+        assert manifest(slimmed)["app_version"] == "1.13.2"  # the rest of it kept
+        assert manifest(slimmed)["species"] == backup_parts.species_of(slimmed)
+        check(slimmed)
+        assert rows(backup_parts.assemble(slimmed, tmp_path / f"{path.stem}.db")) == as_made
+    assert ctx.backup.slim_old_backups().slimmed == 0  # nothing left to do
+
+
+def test_a_backup_that_cant_be_slimmed_stays_whole(ctx, tmp_path):
+    add(ctx)
+    good = old_backup(ctx, "2026-09-01_090000", tmp_path)[0]
+    bad = old_backup(ctx, "2026-08-01_090000", tmp_path)[0]
+    conn = sqlite3.connect(bad)  # a sighting of a species that isn't in the list
+    conn.execute("UPDATE sighting SET taxon_id = 999999")
+    conn.commit()
+    conn.close()
+    old_backup(ctx, "2026-11-01_090000", tmp_path)
+    assert ctx.backup.slim_old_backups().slimmed == 1
+    assert bad.exists() and good.with_suffix(".backup").exists() and not good.exists()
+
+
+def test_slimming_stops_when_thicket_closes_and_goes_on_next_time(ctx, tmp_path, monkeypatch):
+    add(ctx)
+    for month in ("07", "08", "09", "10"):
+        old_backup(ctx, f"2026-{month}-01_090000", tmp_path)
+    real = type(ctx.backup)._slim
+
+    def slim_then_close(self, root, path):
+        made = real(self, root, path)
+        self.stop_slimming()  # Thicket closed while this one was being slimmed
+        return made
+
+    monkeypatch.setattr(type(ctx.backup), "_slim", slim_then_close)
+    assert ctx.backup.slim_old_backups().slimmed == 1
+    monkeypatch.setattr(type(ctx.backup), "_slim", real)
+    assert ctx.backup.slim_old_backups().slimmed == 2  # the next start
+    assert [p.suffix for p in ctx.backup.snapshots()].count(".db") == 1
+
+
+def test_a_backup_asked_for_while_slimming_waits_for_one_at_most(ctx, tmp_path, monkeypatch):
+    add(ctx)
+    for month in ("06", "07", "08", "09", "10"):
+        old_backup(ctx, f"2026-{month}-01_090000", tmp_path)
+    real, done = type(ctx.backup)._slim, []
+
+    def slow(self, root, path):
+        time.sleep(0.3)
+        done.append(time.perf_counter())
+        return real(self, root, path)
+
+    monkeypatch.setattr(type(ctx.backup), "_slim", slow)
+    slimming = threading.Thread(target=ctx.backup.slim_old_backups)
+    slimming.start()
+    time.sleep(0.1)
+    ctx.backup.backup_now("exit")  # as when Thicket closes
+    backed_up = time.perf_counter()
+    ctx.backup.stop_slimming()
+    slimming.join()
+    assert len(done) < 4  # it didn't wait for them all
+    assert backed_up - min(done) < 1.0
+
+
+def test_this_sqlite_can_list_the_pages_of_a_table():
+    """Backups in parts need SQLite's page list (dbstat). Without it every backup is kept
+    whole: safe, but the space isn't saved. This fails loudly in the release's tests if
+    a Python with a SQLite built without it is ever used."""
+    options = {r[0] for r in sqlite3.connect(":memory:").execute("PRAGMA compile_options")}
+    assert "ENABLE_DBSTAT_VTAB" in options
+
+
+VERSION_1_DATA = """
+INSERT INTO taxon (id, uksi_key, scientific_name, common_name, rank, species_id, category_id)
+SELECT 1, 'TEST0000000001', 'Erithacus rubecula', 'Robin', 'species', 1, MIN(id) FROM category
+UNION ALL
+SELECT 2, 'TEST0000000002', 'Turdus merula', 'Blackbird', 'species', 2, MAX(id) FROM category;
+INSERT INTO taxon_name (taxon_id, name, kind)
+VALUES (1, 'Robin', 'common'), (1, 'Erithacus rubecula', 'scientific'), (2, 'Blackbird', 'common');
+INSERT INTO place (id, name, latitude, longitude) VALUES (1, 'Garden', 51.5, -0.1);
+INSERT INTO outing (id, uuid, outing_date, place_id) VALUES (1, 'outing-1', '2026-01-02', 1);
+INSERT INTO sighting (id, uuid, taxon_id, observed_date, place_id, outing_id, notes)
+VALUES (1, 'sighting-1', 1, '2026-01-02', 1, 1, 'By the feeder'),
+       (2, 'sighting-2', 2, '2026-01-03', 1, NULL, NULL),
+       (3, 'sighting-3', 1, '2026-01-04', NULL, NULL, 'In the recycle bin');
+UPDATE sighting SET deleted_at = '2026-01-05T09:00:00Z' WHERE id = 3;
+INSERT INTO photo (id, uuid, sha256, rel_path, original_name, file_size)
+VALUES (1, 'photo-1', '{sha}', 'photos/2026/01/robin.jpg', 'robin.jpg', 1234);
+INSERT INTO sighting_photo (sighting_id, photo_id) VALUES (1, 1);
+INSERT INTO setting (key, value) VALUES ('theme', '"dark"');
+""".replace("{sha}", "a" * 64)
+
+
+def made_by_version(path, version: int):
+    """A data file as Thicket would have left it at data-file version `version`: made by
+    the first version, given some data, then upgraded one version at a time."""
+    migrations = migrate.available_migrations()
+    conn = sqlite3.connect(path, autocommit=True)
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate.apply_migration(conn, migrations[0])
+    conn.executescript(VERSION_1_DATA)
+    for migration in migrations[1:version]:
+        migrate.apply_migration(conn, migration)
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == version
+    conn.close()
+    return path
+
+
+def test_backups_made_by_every_earlier_version_are_slimmed_and_restore_exactly(ctx, tmp_path):
+    latest = migrate.available_migrations()[-1].version
+    folder = ctx.backup.folder() / "snapshots"
+    folder.mkdir(parents=True, exist_ok=True)
+    made = {}
+    for version in range(1, latest):
+        path = made_by_version(folder / f"2026-{version:02}-01_090000_manual.db", version)
+        path.with_suffix(".json").write_text(
+            json.dumps({"kind": "manual", "schema_version": version}), encoding="utf-8"
+        )
+        made[version] = (path, rows(shutil.copyfile(path, tmp_path / f"v{version}.db")))
+    newest = made_by_version(folder / "2026-11-01_090000_manual.db", latest)
+
+    assert ctx.backup.slim_old_backups().slimmed == latest - 1
+    assert newest.exists()
+    for version, (path, as_made) in made.items():
+        slimmed = path.with_suffix(".backup")
+        assert slimmed.exists() and not path.exists(), version
+        check(slimmed)
+        back = backup_parts.assemble(slimmed, tmp_path / f"v{version}-back.db")
+        assert rows(back) == as_made, version
+
+
+def test_a_whole_backup_stays_if_its_slimmed_form_holds_different_data(ctx, tmp_path, monkeypatch):
+    add(ctx)
+    path = old_backup(ctx, "2026-09-01_090000", tmp_path)[0]
+    old_backup(ctx, "2026-11-01_090000", tmp_path)
+    real = backup_parts.write_own
+
+    def write_own_and_change_a_note(source, dest, species):
+        made = real(source, dest, species)
+        conn = sqlite3.connect(made)
+        conn.execute("UPDATE sighting SET notes = 'changed'")
+        conn.commit()
+        conn.close()
+        return made
+
+    monkeypatch.setattr(backup_parts, "write_own", write_own_and_change_a_note)
+    assert ctx.backup.slim_old_backups().slimmed == 0
+    assert path.exists() and not path.with_suffix(".backup").exists()

@@ -208,6 +208,37 @@ def write_own(source: Path, dest: Path, species: str) -> Path:
     return dest
 
 
+def same_own_rows(whole: Path, backup: Path) -> bool:
+    """Whether .backup file `backup` holds exactly the rows of whole backup `whole`'s own
+    tables: the same tables, the same number of rows, and every row the same, column for
+    column and with the same row number. Checked before a whole backup is removed for
+    its slimmed form, whatever version of Thicket made it."""
+    conn = sqlite3.connect(backup.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        conn.execute("ATTACH ? AS whole", (whole.resolve().as_uri() + "?mode=ro",))
+        tables = own_tables(conn, "main")
+        if tables != own_tables(conn, "whole"):
+            return False
+        for table, columns in tables.items():
+            cols = _listed(columns)
+            counts = [
+                conn.execute(f'SELECT COUNT(*) FROM {s}."{table}"').fetchone()[0]
+                for s in ("main", "whole")
+            ]
+            if counts[0] != counts[1]:
+                return False
+            for a, b in (("main", "whole"), ("whole", "main")):
+                differs = conn.execute(
+                    f'SELECT 1 FROM (SELECT {cols} FROM {a}."{table}" '
+                    f'EXCEPT SELECT {cols} FROM {b}."{table}") LIMIT 1'
+                ).fetchone()
+                if differs:
+                    return False
+        return True
+    finally:
+        conn.close()
+
+
 def species_of(backup: Path) -> str:
     """The fingerprint of the species copy a .backup file goes with. Raises
     sqlite3.DatabaseError if the file doesn't say."""

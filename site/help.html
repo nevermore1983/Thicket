@@ -132,6 +132,7 @@
         <section id="backups">
           <h2>Backups</h2>
           <p>Thicket backs up by itself once a day and when you close it, and checks each backup can be read back. It keeps the last 7 days, 4 weeks and 12 months.</p>
+          <p>Most of your data file is the species lists. Since version 1.14.0, the backup folder keeps them once, in its <strong>species</strong> folder, and each backup holds only your own sightings, places, outings, photo details and settings: a few MB. A new copy of the lists is made only when they change, such as when you add or update a region. The first backup of each month is still a whole one, so there's always a recent backup that needs nothing else. The health check reads the kept species lists in full, and if one is ever damaged, the next backup makes it again.</p>
           <p><strong>Do one thing:</strong> choose a backup folder on another drive, such as a USB drive or a second disk. Until you do, backups sit next to your data, so they wouldn't survive that drive failing. Go to <strong>Settings › Backup › Backup folder</strong>. <strong>Back up now</strong> is there too.</p>
         </section>
 
@@ -149,7 +150,7 @@
             <li>On the new PC, install Thicket and plug in that drive. Or copy its whole backup folder across: it's called <strong>Thicket Backups</strong> (or <strong>WildLife Backups</strong>, if you set it up before the rename).</li>
             <li>Go to <strong>Settings › Backup › Restore…</strong> › <strong>Choose a backup file…</strong>, open the <strong>snapshots</strong> folder inside the backup folder, and pick the newest backup.</li>
           </ol>
-          <p>Thicket restarts with your sightings, places, outings and photos. Use the whole backup folder, not just one file: the photos are kept beside the backups.</p>
+          <p>Thicket restarts with your sightings, places, outings and photos. Use the whole backup folder, not just one file: the photos and the species lists are kept beside the backups. Backups made by version 1.14.0 or later need Thicket 1.14.0 or later to restore them.</p>
         </section>
 
         <section id="import">

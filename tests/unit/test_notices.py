@@ -47,3 +47,17 @@ def test_notices_and_licence_texts_are_written(tmp_path):
     assert gpl.lstrip().startswith("GNU GENERAL PUBLIC LICENSE")
     assert "END OF TERMS AND CONDITIONS" in gpl
     assert "Natural History Museum" in text  # the species list's required attribution
+
+
+def test_the_parts_of_python_its_own_licence_leaves_out_are_credited(tmp_path):
+    """uv's Python (python-build-standalone) bundles OpenSSL and libffi, but its
+    LICENSE.txt doesn't include their licences, as python.org's does."""
+    notices.write(tmp_path)
+    licences = tmp_path / "licenses"
+    apache = (licences / "OpenSSL" / "Apache-2.0.txt").read_text(encoding="utf-8")
+    assert apache.lstrip().startswith("Apache License") and "Version 2.0" in apache
+    assert apache.rstrip().endswith("END OF TERMS AND CONDITIONS")
+    libffi = (licences / "libffi" / "libffi-LICENSE.txt").read_text(encoding="utf-8")
+    assert libffi.startswith("libffi - Copyright") and "Permission is hereby granted" in libffi
+    text = (tmp_path / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+    assert "OpenSSL (part of Python) 3." in text

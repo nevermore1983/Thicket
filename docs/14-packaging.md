@@ -212,7 +212,8 @@ GitHub then does, in order (if any step fails, nothing is published):
 The progress is on the repository's **Actions** tab, and the result on its **Releases** page.
 
 **Safeguards:**
-- Outside code is pinned to exact versions: GitHub's actions by commit, Inno Setup by checksum and signature, PyInstaller 6.22.3, and every Python library by `uv.lock`.
+- Outside code is pinned to exact versions: GitHub's actions by commit, Inno Setup by checksum and signature, PyInstaller 6.22.3, every Python library by `uv.lock`, and (since 1.14.0) Python itself: uv 0.11.29 and its own build of Python 3.13.14, the same as on this PC.
+- **Why uv's own Python (1.14.0).** Until 1.13.2, uv used the build machine's own Python, python.org's build (3.13.16 in 1.4.1). Its SQLite has no page list (`dbstat`), which backups in parts need to fingerprint the species lists (docs/32); without it every backup would quietly be kept whole. uv's Python, from python-build-standalone, has it. Three checks would stop a release built without it: a test (`test_this_sqlite_can_list_the_pages_of_a_table`), the app's smoke test (`_smoke_sqlite`), and the workflow prints the Python and SQLite versions it got. That Python's licence file leaves out OpenSSL and libffi, which it bundles, so the notices credit them separately (`scripts/notices.py`; texts in `packaging/licenses/`).
 - The workflow's only permission is `contents: write`, the one needed to publish a release (it also covers the repository's files, but the workflow only creates the release). Nothing else, such as settings or issues, is allowed. It uses GitHub's own short-lived token, so no password or key is stored anywhere.
 
 **Licences:** a public download counts as distributing Qt, so the notices state that WildLife's terms allow modifying the Qt libraries and reverse engineering for debugging, as the LGPL requires (version 1.0.3).

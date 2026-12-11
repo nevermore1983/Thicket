@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib.metadata as md
 import json
 import shutil
+import ssl
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,6 +84,23 @@ def components() -> list[Component]:
             "https://www.python.org/",
             [Path(sys.base_prefix) / "LICENSE.txt"],
             sys.version.split()[0],
+            "Built by python-build-standalone "
+            "(https://github.com/astral-sh/python-build-standalone), as uv installs it.",
+        ),
+        # Parts of that Python whose licences its LICENSE.txt leaves out (python.org's
+        # Windows build has them in its own; this build doesn't).
+        Component(
+            "OpenSSL (part of Python)",
+            "Apache-2.0",
+            "https://www.openssl-library.org/",
+            [PACKAGING / "Apache-2.0.txt"],
+            ssl.OPENSSL_VERSION.split()[1],
+        ),
+        Component(
+            "libffi (part of Python)",
+            "MIT",
+            "https://sourceware.org/libffi/",
+            [PACKAGING / "libffi-LICENSE.txt"],
         ),
         Component(
             "Qt, Qt for Python (PySide6) and Shiboken",

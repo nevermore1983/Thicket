@@ -168,6 +168,7 @@ def _smoke_checks(window, app) -> None:
         first["k"],
     )
     _smoke_raw()
+    _smoke_sqlite()
     if app.windowIcon().isNull():
         raise RuntimeError("The app icon wasn't bundled")
     log.info("Smoke test: icon ok")
@@ -197,6 +198,20 @@ def _smoke_raw() -> None:
 
     version = ".".join(map(str, rawpy.libraw_version))
     log.info("Smoke test: RAW ok (LibRaw %s, numpy %s)", version, numpy.__version__)
+
+
+def _smoke_sqlite() -> None:
+    """Prove the bundled SQLite can list a table's pages (dbstat). Backups in parts need it
+    (docs/32); without it every backup would quietly be kept whole. python.org's Windows
+    build of Python has a SQLite without it, uv's own Python one with it (docs/14)."""
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.execute("SELECT COUNT(*) FROM dbstat").fetchone()
+    finally:
+        conn.close()
+    log.info("Smoke test: SQLite %s, page list ok", sqlite3.sqlite_version)
 
 
 def _already_running(restarting: bool) -> bool:
@@ -239,6 +254,7 @@ def _start_jobs(ctx: AppContext, theme, window) -> None:
     ctx.backup.tidy_safety_copies()
     if ctx.backup.is_due():
         window.backup_now("auto")
+    window.slim_old_backups()
 
 
 def _startup_failed(message: str, paths: DataPaths, offer_restore: bool = True) -> bool:

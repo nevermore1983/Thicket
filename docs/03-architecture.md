@@ -323,23 +323,36 @@ WildLife\
 ### 6.2 Backup folder (chosen by you; another drive or a cloud-synced folder recommended)
 
 ```
-WildLife Backups\
+Thicket Backups\                     ("WildLife Backups" if chosen before the rename)
 ├─ snapshots\
-│  ├─ 2026-10-11_093012_daily.db
-│  ├─ 2026-10-11_093012_daily.json   manifest: app & schema version, created, SHA-256 of
-│  │                                 the .db, row counts, kind, verification result
-│  └─ …_weekly / _monthly / _manual / _pre-migration / _pre-restore
-└─ photos\…                          mirror of the library: add-only, same relative paths
+│  ├─ 2026-12-01_093012_auto.db       a whole backup: the month's first (since 1.14.0)
+│  ├─ 2026-12-11_093012_auto.backup   your own data only: every table but the species
+│  │                                  tables, and the species copy it goes with
+│  ├─ 2026-12-11_093012_auto.json     manifest: app & schema version, created, kind,
+│  │                                  row counts, check result, species copy, whole
+│  └─ …_manual / _exit; "…_093012-2_manual" for the second backup in a second
+├─ species\
+│  └─ <SHA-256 fingerprint>.db        the species lists, kept once: a whole snapshot,
+│                                     the first made with these lists
+├─ photos\…                          mirror of the library: add-only, same relative paths
+backup-work\ (in the data folder)    where each snapshot is made before it's split
 ```
 
-**Rotation** is "grandfather-father-son": keep the newest **7 daily, 4 weekly, 12 monthly** snapshots and **all manual** ones.
+**Smaller backups (1.14.0, `docs/32-smaller-backups-plan.md`, `data/backup_parts.py`).** Nearly all of the data file is the species tables (`taxon`, `taxon_key`, `taxon_name` and its search index, `taxon_region`, `taxon_local`, `species_pack`): 420 MB with 14 regions, against a few MB of your own data. Each backup:
+1. Snapshots the data file into `backup-work`.
+2. Fingerprints its species tables: a SHA-256 of their pages as stored (`dbstat`), their definitions and the data file's version.
+3. Keeps the snapshot whole if no whole backup was made this month (or if it can't be split). Otherwise it writes the species copy if there's none with that fingerprint, then your own tables into a `.backup` file. Each file is checked before it counts.
+
+Restoring a `.backup` copies its species copy and puts the backup's own tables in place of that copy's. Triggers are set aside while the rows go in, and the sightings' search index is rebuilt. The result is checked in full. Thicket before 1.14.0 looks only for `.db` files, so it never sees `.backup` ones.
+
+**Rotation** is "grandfather-father-son": keep the newest **7 daily, 4 weekly, 12 monthly** snapshots and **all manual** ones, and the newest whole backup. An older whole backup that rotation keeps is slimmed: rewritten as your own data and a species copy. Backups made before 1.14.0 are slimmed in the background at start-up (`BackupService.slim_old_backups`), one at a time, stopping when Thicket closes. Species copies no kept backup uses are removed. The health check reads every species copy in use in full (`check_species_copies`). A damaged one is set aside (`<fingerprint>.damaged`), and the next backup makes it again if the species lists are still the same; the backups that used it can then be restored again.
 
 **Safety copies** (the data as it was before an upgrade or a restore) are kept in the data folder's `safety-copies`, not here. Since December 2026 the newest **3** stay, and every one from the last **90 days**; older ones are removed once the data file has passed its start-up check (`BackupService.tidy_safety_copies`). Before then, none was ever removed. `-damaged` folders (a file too damaged to read, kept as it was) are never removed.
 
 **Restore:**
-1. Verify the chosen snapshot against its manifest, then integrity and foreign-key checks.
+1. Verify the chosen snapshot against its manifest, then integrity and foreign-key checks (for a `.backup`, its species copy too: sound, and still matching its fingerprint).
 2. Snapshot the current database as `_pre-restore`.
-3. Copy the snapshot in.
+3. Copy the snapshot in (a `.backup` is first put together with its species copy, and the result checked).
 4. Copy any photos missing from the library back from the mirror.
 5. Restart the app and run a health check.
 

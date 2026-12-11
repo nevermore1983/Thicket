@@ -32,12 +32,14 @@ The checkbox fix (website audit C1) and the safety-copy tidy-up wait for 1.14.0 
 
   | Regions added | Today | Lists changed 3 times | Changed every month |
   |---|---:|---:|---:|
-  | None | 1.6 GB | 0.3 GB | 1.1 GB |
-  | 1 | 2.8 GB | 0.5 GB | 1.8 GB |
-  | 14 | 8.4 GB | 1.4 GB | 5.1 GB |
+  | None | 1.6 GB | 0.6 GB | 1.1 GB |
+  | 1 | 2.8 GB | 0.8 GB | 1.8 GB |
+  | 14 | 8.4 GB | 2.2 GB | 5.2 GB |
 
-  Choice 1 adds one more copy (81 MB to 420 MB). If the species lists change before every backup (say you add one of your own species every day), each backup carries them, as today. It's never bigger than now.
-- **Backing up is faster:** 2.5 s instead of 5 to 10 s with 14 regions (measured after step 1). The species lists are only copied and checked when they've changed.
+  These include choice 1's whole backup. The 14-region row was measured on a simulated year (step 3, below), and the others worked out the same way. A year's backups use one more version of the species lists than the number of changes: the one the year started with. So 3 changes keep 4 species copies, plus the whole backup: 5 copies of the lists. Changing every month keeps 11, plus the whole one. (This plan first said 1.4 GB and 5.1 GB for 14 regions. It counted one species copy per change, and left out the whole backup.)
+
+  If the species lists change before every backup (say you add one of your own species every day), each backup carries them, as today, plus your own data: a few MB more per backup than now.
+- **Backing up is faster:** 2.5 s instead of 5 s with 14 regions on an SSD (measured after step 1), and about 6 s instead of 8 s on a hard disk (step 3). The species lists are only copied and checked when they've changed.
 - **Nothing changes in the window.** Settings › Backup, "Back up now", the list of backups and Restore look and work as now. Restoring takes about as long as now: its longest part, checking the restored file (10 s with 14 regions), is the same.
 
 ## 2. What a backup is made of
@@ -139,6 +141,27 @@ Tests: 8 more in `tests/integration/test_backup_parts.py`, and the step 1 ones n
 | Making a damaged species copy again | 5.9 s | 877 MB |
 
 In the real Health window: the damaged copy was reported with "Back up now", and after backing up the next check said "The species lists kept for your backups are sound".
+
+**Step 3 done (11 December).**
+- **Choice 2:** `BackupService.slim_old_backups` rewrites every whole backup but the newest as your own data and a species copy. It's started in the background at start-up (`MainWindow.slim_old_backups`, from `app._start_jobs`), and a toast says how much room it freed. It does one backup at a time, taking the backup lock for each, so a backup asked for meanwhile (the one on exit, say) waits for one at most. Closing Thicket stops it after the backup it's on (`stop_slimming`), and the rest are done at the next start. A backup that can't be slimmed stays whole.
+- **Before a whole backup is removed,** `backup_parts.same_own_rows` compares every row of your own tables in the new `.backup` with the whole one: the same tables, row counts, values and row numbers. If anything differs, the whole one stays.
+- **Every earlier data-file version:** a test makes a backup as Thicket would have left it at each of versions 1 to 9 (made by version 1, given data, then upgraded one version at a time), slims them all, and checks each restores row for row.
+- **The Python the release is built with.** Thicket 1.4.1, built on GitHub, has python.org's Python, whose SQLite has no page list (`dbstat`). Built that way, 1.14.0 would have kept every backup whole. The release now uses uv's own Python 3.13.14, the same as this PC (docs/14 §10). A test, the app's smoke test and the release workflow all check the page list is there. That Python's licence file leaves out OpenSSL and libffi, so the notices now credit them separately.
+
+Tests: 11 more, across `test_backup_parts.py`, `test_startup.py` and `test_notices.py`. Each new check was confirmed by breaking the code on purpose (7 ways) and watching a test fail.
+
+**The simulated year** (`year_sim.py`, kept outside the repository): a made-up library inflated to 428 MB with 20,000 sightings, 3 new sightings and one backup a day for 365 days, run by Thicket's own backup code with a pretend clock, on this PC's hard disk:
+
+| | Lists changed 3 times | Changed every month |
+|---|---:|---:|
+| Backups kept | 21, one of them whole | 21, one of them whole |
+| Species copies | 4 | 11 |
+| Backup folder | 2.2 GB | 5.2 GB |
+| The same 21 backups made whole | 8.8 GB | 8.8 GB |
+| A backup, typically | 5.7 s | 6.5 s |
+| The slowest backup (a month's whole one) | 11.1 s | 14.4 s |
+
+The old whole backup took 7.3 to 9.1 s on the same disk. After each year, every one of the 21 backups kept passed Restore's check. The oldest, one from the middle and the newest were each put back together and checked in full, with their sightings all there (20,153 to 21,095).
 
 ## 6. Not in this plan
 

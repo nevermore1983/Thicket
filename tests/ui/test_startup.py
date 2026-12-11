@@ -12,9 +12,11 @@ from PySide6.QtWidgets import QMessageBox
 from helpers import taxon_id
 from wildlife import app
 from wildlife.context import DAMAGED
+from wildlife.data import snapshot
 from wildlife.domain.errors import DatabaseError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
+from wildlife.services.backup import SlimResult
 
 
 def damage(paths) -> None:
@@ -130,3 +132,33 @@ def test_start_up_jobs_remove_old_safety_copies(window, monkeypatch):
     app._start_jobs(ctx, window.theme, window)
     assert not old.exists()
     assert len(list(folder.glob("*.db"))) == 3
+
+
+def test_start_up_slims_backups_made_before_1_14(window, monkeypatch, qtbot):
+    ctx = window.ctx
+    monkeypatch.setattr(ctx.catalogue, "needs_install", lambda: False)
+    monkeypatch.setattr(ctx.backup, "is_due", lambda: False)
+    folder = ctx.backup.folder() / "snapshots"
+    folder.mkdir(parents=True)
+    for month in ("09", "10", "11"):  # whole backups, as made before 1.14.0
+        with ctx.db.connection() as conn:
+            snapshot.take_snapshot(conn, folder / f"2026-{month}-01_090000_manual.db")
+    app._start_jobs(ctx, window.theme, window)
+    qtbot.waitUntil(lambda: [p.suffix for p in ctx.backup.snapshots()].count(".db") == 1)
+    assert sorted(p.suffix for p in ctx.backup.snapshots()) == [".backup", ".backup", ".db"]
+
+
+def test_the_space_slimming_frees_is_shown(window, monkeypatch, qtbot):
+    freed = SlimResult(slimmed=18, freed=6_100_000_000)
+    monkeypatch.setattr(window.ctx.backup, "slim_old_backups", lambda: freed)
+    window.slim_old_backups()
+    message = "Made 18 older backups smaller · 6.1 GB freed"
+    qtbot.waitUntil(lambda: message in window.toasts.messages())
+
+
+def test_closing_thicket_stops_slimming(window, monkeypatch):
+    stopped = []
+    monkeypatch.setattr(window.ctx.backup, "stop_slimming", lambda: stopped.append(True))
+    monkeypatch.setattr(window.ctx.backup, "needed_on_exit", lambda: False)
+    window.close()
+    assert stopped == [True]

@@ -30,6 +30,7 @@ from wildlife.domain.names import cjk_script
 from wildlife.ui.components.common import button
 from wildlife.ui.components.side_panel import SidePanel
 from wildlife.ui.components.toast import ToastHost
+from wildlife.ui.components.visuals import plural
 from wildlife.ui.dialogs import SearchPopup
 from wildlife.ui.exchange.export_dialog import ExportDialog
 from wildlife.ui.exchange.import_dialog import ImportDialog
@@ -55,6 +56,11 @@ from wildlife.ui.window_panels import PanelActions
 from wildlife.ui.workers import run_in_background
 
 log = logging.getLogger(__name__)
+
+
+def freed_text(n: int) -> str:
+    """Disk space in words: "1.2 GB", "340 MB"."""
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
 
 
 @dataclass(frozen=True)
@@ -508,6 +514,24 @@ class MainWindow(PanelActions, QMainWindow):
             on_error=failed,
         )
 
+    def slim_old_backups(self) -> None:
+        """In the background: whole backups but the newest rewritten as your own data and
+        a species copy (docs/32). The first time 1.14.0 starts, that's every backup made
+        before; after that there's rarely anything to do."""
+
+        def done(result) -> None:
+            if result.slimmed and result.freed >= 1e6:
+                self._toast(
+                    f"Made {plural(result.slimmed, 'older backup')} smaller · "
+                    f"{freed_text(result.freed)} freed",
+                    None,
+                )
+
+        def failed(exc: BaseException) -> None:
+            log.warning("Slimming old backups stopped: %s", exc)
+
+        run_in_background(self.ctx.backup.slim_old_backups, on_done=done, on_error=failed)
+
     # ---- helpers ------------------------------------------------------------------
     def _toast(self, message: str, undo, open_=None) -> None:
         self.toasts.show(message, undo=undo, open_=open_)
@@ -566,6 +590,7 @@ class MainWindow(PanelActions, QMainWindow):
             event.ignore()  # unsaved changes and the user chose to keep editing
             return
         QSettings().setValue("window/geometry", self.saveGeometry())
+        self.ctx.backup.stop_slimming()  # after the backup it's on: the rest next time
         if self.ctx.backup.needed_on_exit():
             try:
                 self.ctx.backup.backup_now("exit")
