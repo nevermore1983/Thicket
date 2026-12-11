@@ -2,7 +2,7 @@
 
 **Date:** 18 October 2026
 **Scope:** the live site at https://nevermore1983.github.io/Thicket/ (all 5 pages, the stylesheet, images and font), its publish workflow, and every claim it makes about the app.
-**Status:** A1–A13, B1–B14 and C3 fixed (section 6). Left: B15 (your step), B16 (later), C1 and C2 (app work, proposed as their own sessions).
+**Status:** A1–A13, B1–B14 and C3 fixed (section 6). C1 fixed after 1.13.2 (checkboxes drawn in the theme's colours, `ui/theme/style.py`). Left: B15 (your step), B16 (later), C2 (app work, proposed as its own session).
 
 **How it was done:**
 - Read every page and the stylesheet again.
