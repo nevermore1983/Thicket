@@ -107,7 +107,12 @@ QRadioButton::indicator:checked {{
     background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
         stop: 0 {t.accent_fg}, stop: 0.3 {t.accent_fg}, stop: 0.38 {t.accent}, stop: 1 {t.accent});
 }}
-QRadioButton::indicator:disabled {{ border-color: {t.border}; background: {t.surface_2}; }}
+QRadioButton::indicator:disabled {{ border-color: {t.border_strong}; background: {t.surface_2}; }}
+/* turned off, the chosen one still shows its dot, in grey (as a checkbox keeps its tick) */
+QRadioButton::indicator:checked:disabled {{
+    background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
+        stop: 0 {t.text_3}, stop: 0.3 {t.text_3}, stop: 0.38 {t.surface_2}, stop: 1 {t.surface_2});
+}}
 QPushButton[variant="ghost"] {{ background: transparent; border-color: transparent; color: {t.text_2}; }}
 QPushButton[variant="ghost"]:hover {{ background: {t.surface_2}; color: {t.text}; }}
 QPushButton[variant="link"] {{ background: transparent; border: none; color: {t.accent}; padding: 0 6px; min-height: 26px; }}
@@ -193,6 +198,8 @@ QPushButton[chip="true"]:checked {{
 QFrame#DropZone {{ background: {t.surface_2}; border: 1.5px dashed {t.border_strong}; border-radius: {RADIUS_MD}px; }}
 QFrame#DropZone:hover, QFrame#DropZone[over="true"] {{ border-color: {t.accent}; }}
 QCheckBox {{ spacing: 8px; color: {t.text}; }}
+/* the box itself is drawn in style.py; a turned-off one's words are greyed, as on buttons */
+QCheckBox:disabled, QRadioButton:disabled {{ color: {t.text_3}; }}
 
 /* ---- filter bar & bulk bar ---- */
 QPushButton[filterChip="idle"], QPushButton[filterChip="active"] {{

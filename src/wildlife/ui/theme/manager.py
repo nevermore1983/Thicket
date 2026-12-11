@@ -9,6 +9,7 @@ from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from wildlife.config.settings import Theme
+from wildlife.ui.theme.style import ThicketStyle
 from wildlife.ui.theme.stylesheet import build_palette, build_qss
 from wildlife.ui.theme.tokens import DARK, FONT_UI, LIGHT, SIZE_BODY, Tokens, font_families
 
@@ -37,7 +38,10 @@ class ThemeManager(QObject):
         super().__init__(app)
         self._app, self._theme = app, theme
         self.tokens: Tokens = LIGHT
-        app.setStyle("Fusion")  # a neutral base we fully control with the stylesheet
+        # Fusion, a neutral base we fully control with the stylesheet, drawing checkboxes
+        # in the theme's colours (style.py). The app owns it; kept here to update its colours.
+        self._style = ThicketStyle()
+        app.setStyle(self._style)
         self._font_ids = add_bundled_fonts()
         self._script: str | None = None
         self._families = font_families()
@@ -99,7 +103,7 @@ class ThemeManager(QObject):
         tokens = DARK if dark else LIGHT
         if tokens is self.tokens and self._app.styleSheet():
             return
-        self.tokens = tokens
+        self.tokens = self._style.tokens = tokens
         self._app.setPalette(build_palette(tokens))
         self._app.setStyleSheet(build_qss(tokens, self._families))
         self.changed.emit()
