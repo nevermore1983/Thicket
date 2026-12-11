@@ -16,10 +16,12 @@ Measured 11 December on a throwaway library with the bundled UK list and locally
 
 This plan keeps the species lists once, and makes each backup only your own data.
 
-**Your choices (to make before step 1):**
-1. **One whole backup as well?** Backups would share their copy of the species lists, so if that one file were damaged, every backup using it would be too (section 4). Keeping the newest whole backup of each month, independent of the rest, costs one more copy (420 MB with 14 regions, 81 MB with none). *Recommended: yes.*
-2. **Your backups from before 1.14.0:** leave them to go as usual (the last one goes after a year), or slim them down when 1.14.0 first starts? Slimming frees the space at once; each old backup is rewritten, checked, and only then removed. *Recommended: slim them.*
-3. **Restoring with an older Thicket:** backups made by 1.14.0 can only be restored by 1.14.0 or later. Older versions don't see them at all, so they can't restore one wrongly. Backups made before then can be restored by any version, as now. *Recommended: accept.*
+**Your choices (11 Dec):**
+1. **One whole backup as well: yes.** Backups share their copy of the species lists, so if that one file were damaged, every backup using it would be too (section 4). The newest whole backup of each month is kept as well, independent of the rest: one more copy (420 MB with 14 regions, 81 MB with none).
+2. **Your backups from before 1.14.0 are slimmed down** when 1.14.0 first starts, which frees the space at once. Each old backup is rewritten, checked, and only then removed.
+3. **Restoring with an older Thicket: accepted.** Backups made by 1.14.0 can only be restored by 1.14.0 or later. Older versions don't see them at all, so they can't restore one wrongly. Backups made before then can be restored by any version, as now.
+
+The checkbox fix (website audit C1) and the safety-copy tidy-up wait for 1.14.0 too.
 
 ---
 
@@ -35,7 +37,7 @@ This plan keeps the species lists once, and makes each backup only your own data
   | 14 | 8.4 GB | 1.4 GB | 5.1 GB |
 
   Choice 1 adds one more copy (81 MB to 420 MB). If the species lists change before every backup (say you add one of your own species every day), each backup carries them, as today. It's never bigger than now.
-- **Backing up is faster:** about 2 s instead of 10 s with 14 regions. The species lists are only copied and checked when they've changed.
+- **Backing up is faster:** 2.5 s instead of 5 to 10 s with 14 regions (measured after step 1). The species lists are only copied and checked when they've changed.
 - **Nothing changes in the window.** Settings › Backup, "Back up now", the list of backups and Restore look and work as now. Restoring takes about as long as now: its longest part, checking the restored file (10 s with 14 regions), is the same.
 
 ## 2. What a backup is made of
@@ -53,20 +55,20 @@ Two kinds of file, in the backup folder:
 
 Saving a sighting, a place or an outing never touches them. So on most days a backup finds the species copy it needs already there.
 
-**The fingerprint** tells whether the species lists have changed since an existing species copy was made. It's a SHA-256 of the pages that hold the species tables, read straight from the new snapshot, plus their table definitions and the data file's version. It takes 0.7 s with 14 regions. Copying a database with SQLite's backup API keeps those pages exactly as they are, so unchanged species lists give the same fingerprint. If SQLite's page list (`dbstat`) were missing from a build, the fingerprint falls back to reading the species tables row by row (5 s).
+**The fingerprint** tells whether the species lists have changed since an existing species copy was made. It's a SHA-256 of the pages that hold the species tables, read straight from the new snapshot, plus their table definitions and the data file's version. It takes 0.7 s with 14 regions. Copying a database with SQLite's backup API keeps those pages exactly as they are, so unchanged species lists give the same fingerprint. If SQLite's page list (`dbstat`) were missing from a build, the backup is kept whole, as before step 1. (The plan first said "fall back to reading the species tables row by row (5 s)"; keeping it whole is simpler and just as safe.)
 
 ## 3. Backing up and restoring
 
 **Backing up** (in the background, as now):
-1. Take a snapshot of the data file, as now (1 s).
-2. Fingerprint its species tables.
-3. If there's no species copy with that fingerprint: keep the snapshot as the species copy, and check it (integrity and links, as every backup is checked today). Otherwise delete the snapshot.
-4. Copy your own tables from it into the backup file, and check that.
+1. Take a snapshot of the data file, as now (1 s), in `backup-work` in the data folder.
+2. Fingerprint its species tables, and check that your own tables' links all lead somewhere (every sighting's species is in the list, and so on).
+3. If there's no species copy with that fingerprint: copy the snapshot into the backup folder as the species copy, and check it (integrity and links, as every backup is checked today).
+4. Copy your own tables from the snapshot into the backup file, and check that. Then delete the snapshot.
 5. Prune as now (7 days, 4 weeks, 12 months, every manual backup), then remove the species copies no kept backup uses.
 
 **Restoring:**
-1. Copy the backup's species copy.
-2. Replace every table except the species tables with the backup's own.
+1. Check the backup, and its species copy in full: sound, and still with the fingerprint in its name.
+2. Copy the species copy, and replace every table except the species tables with the backup's own. Their triggers are set aside meanwhile and put back after, and the sightings' search index is made again from the sightings.
 3. Check the result: integrity and links, as now.
 4. Then as now: the safety copy of your current data, the file put in place, missing photos brought back.
 
@@ -91,6 +93,25 @@ Each step ends with tests passing, the app checked on a big throwaway library, a
 1. **The new kind of backup.** Fingerprinting; writing a backup as a species copy plus your own data; restoring both the new kind and whole backups. The test that a restore gives back every row exactly. Old backups untouched.
 2. **Housekeeping.** Removing species copies no backup uses; the health check checks them; remaking a damaged one; restoring the latest backup at start-up when the data file is damaged (`restore.latest_backup`); choice 1.
 3. **Old backups and release.** Choice 2, if chosen. A simulated year on a 14-region library to confirm the sizes in section 1. Docs (docs/03 section 6.2, the help page's Backups section), then 1.14.0.
+
+**Step 1 done (11 December).** `src/wildlife/data/backup_parts.py`; `BackupService._keep`; `restore.check` and `apply_pending_restore` take both kinds; the Restore dialog's file picker shows `.backup` files too. Tests in `tests/integration/test_backup_parts.py`:
+- a restore gives back every row of every table, and every table, index and trigger definition, exactly as the backup saw them, even when the species copy was made at an earlier backup;
+- backups share one species copy until the lists change;
+- a backup whose species copy is missing, damaged or changed is refused, and never offered at start-up;
+- a backup that doesn't fit its species copy changes nothing;
+- whole backups from before still restore;
+- a file that can't be split is kept whole;
+- a sighting of a missing species fails the backup.
+
+Each check was confirmed by breaking the code on purpose and watching the test fail. On a made-up library inflated to 428 MB (20,000 sightings):
+
+| | Before | After step 1 |
+|---|---:|---:|
+| Each backup | 428 MB | 7.1 MB, plus one 428 MB species copy for all of them |
+| Backing up | 5.1 s | 2.5 s (about 7 s when the lists have changed and a species copy is written) |
+| Restoring | about the same | 14.7 s, safety copy and full checks included |
+
+The restore gave back the same own tables, row for row, and the same species fingerprint. Until step 2, species copies no backup uses any more are not removed.
 
 ## 6. Not in this plan
 

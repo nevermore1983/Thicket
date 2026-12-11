@@ -25,11 +25,13 @@ def add(ctx):
 def test_a_backup_that_fails_its_check_is_discarded(ctx, monkeypatch):
     add(ctx)
     bad = snapshot.Verification(False, "page 3 is never used", 0, {})
-    monkeypatch.setattr(snapshot, "verify", lambda path: bad)
+    monkeypatch.setattr(snapshot, "verify", lambda path, links=True: bad)
     with pytest.raises(BackupError) as failed:
         ctx.backup.backup_now("manual")
     assert "discarded" in failed.value.user_message
-    assert list((ctx.backup.folder() / "snapshots").glob("*.db")) == []
+    root = ctx.backup.folder()
+    assert list((root / "snapshots").iterdir()) == []
+    assert list((root / "species").iterdir()) == []  # its species copy isn't kept either
     assert ctx.backup.last_result().ok is False and ctx.backup.is_due()  # tried again later
 
 

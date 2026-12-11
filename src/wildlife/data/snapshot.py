@@ -78,12 +78,14 @@ def photo_paths(path: Path) -> set[str]:
         conn.close()
 
 
-def verify(path: Path) -> Verification:
-    """Open a copy read-only and check it thoroughly."""
+def verify(path: Path, links: bool = True) -> Verification:
+    """Open a copy read-only and check it thoroughly. `links=False` for a backup that is
+    only your own data (backup_parts): its sightings' species are in its species copy,
+    so their links can only be checked once the two are put together."""
     conn = open_read_only(path)
     try:
         integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
-        fk = conn.execute("PRAGMA foreign_key_check").fetchall()
+        fk = conn.execute("PRAGMA foreign_key_check").fetchall() if links else []
         existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         counts = {
             t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]

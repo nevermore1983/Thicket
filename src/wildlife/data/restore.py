@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from wildlife.config.paths import DataPaths
-from wildlife.data import snapshot
+from wildlife.data import backup_parts, snapshot
 from wildlife.data.files import copy_atomically
 from wildlife.data.migrate import available_migrations
 from wildlife.domain.errors import BackupError
@@ -82,8 +82,11 @@ def check(path: Path) -> snapshot.Verification:
     version of Thicket can open."""
     if not path.exists():
         raise BackupError("That backup file isn't there any more. Is the drive connected?")
+    parts = path.suffix == backup_parts.SUFFIX  # your own data, with a species copy
     try:
-        result = snapshot.verify(path)
+        result = snapshot.verify(path, links=not parts)
+        if parts:
+            _check_species_copy(path)
         conn = snapshot.open_read_only(path)
         try:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -106,6 +109,18 @@ def check(path: Path) -> snapshot.Verification:
     return result
 
 
+def _check_species_copy(backup: Path) -> None:
+    """The species copy a .backup file goes with is there, sound, and still holds the
+    species lists it was kept for (its fingerprint is its name)."""
+    species = backup_parts.species_copy_of(backup)
+    if not snapshot.verify(species).ok or backup_parts.fingerprint(species) != species.stem:
+        raise BackupError(
+            "The species lists kept with this backup are damaged, so it can't be "
+            "restored. Try an older one.",
+            detail=str(species),
+        )
+
+
 def remember_backup_folder(paths: DataPaths, folder: Path) -> None:
     (paths.root / POINTER).write_text(str(folder), encoding="utf-8")
 
@@ -120,7 +135,11 @@ def latest_backup(paths: DataPaths) -> BackupInfo | None:
     for folder in dict.fromkeys(folders):
         snapshots = folder / "snapshots"
         if snapshots.is_dir():
-            snaps += [describe(p) for p in snapshots.glob("*.db")]
+            snaps += [
+                describe(p)
+                for p in snapshots.iterdir()
+                if p.suffix in (".db", backup_parts.SUFFIX) and p.is_file()
+            ]
     for info in sorted(snaps, key=lambda i: i.created, reverse=True):
         try:
             check(info.path)
@@ -165,7 +184,10 @@ def apply_pending_restore(paths: DataPaths) -> RestoreOutcome | None:
         check(backup)
         safety = _safety_copy(paths)
         staged = paths.database.with_name(paths.database.name + ".restoring")
-        shutil.copyfile(backup, staged)
+        if backup.suffix == backup_parts.SUFFIX:
+            backup_parts.assemble(backup, staged)  # with its species copy, as it was
+        else:
+            shutil.copyfile(backup, staged)
         if not snapshot.verify(staged).ok:
             staged.unlink(missing_ok=True)
             raise BackupError("The copied backup failed its check, so nothing was changed.")

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from wildlife import __version__
 from wildlife.config.paths import DataPaths
-from wildlife.data import restore, snapshot
+from wildlife.data import backup_parts, restore, snapshot
 from wildlife.data.db import Database
 from wildlife.data.files import copy_atomically, remove_stale_parts
 from wildlife.data.migrate import current_version
@@ -140,22 +140,17 @@ class BackupService:
 
         stamp, n = when.strftime("%Y-%m-%d_%H%M%S"), 1
         name = f"{stamp}_{kind}"
-        while (root / "snapshots" / f"{name}.db").exists():  # two backups within one second
+        while _taken(root / "snapshots", name):  # two backups within one second
             n += 1
             name = f"{stamp}-{n}_{kind}"
-        target = root / "snapshots" / f"{name}.db"
+        whole = self._paths.backup_work / f"{name}.db.part"  # the snapshot, before it's split
         try:
+            whole.unlink(missing_ok=True)  # left by a backup cut off part way
             with self._db.connection() as conn:
-                snapshot.take_snapshot(conn, target)
+                snapshot.take_snapshot(conn, whole)
                 schema = current_version(conn)
                 rel_paths = photos_repo.all_rel_paths(conn)
-            check = snapshot.verify(target)
-            if not check.ok:
-                target.unlink(missing_ok=True)
-                raise BackupError(
-                    "The backup copy failed its check, so it was discarded. Your data is fine.",
-                    detail=str(check),
-                )
+            target, check, species = self._keep(root, name, whole)
             copied = self._mirror_photos(root / "photos", rel_paths)
             manifest = {
                 "app_version": __version__,
@@ -165,6 +160,7 @@ class BackupService:
                 "integrity": check.integrity,
                 "counts": check.counts,
                 "photos_in_library": len(rel_paths),
+                "species": species,  # its species copy (None: a whole backup)
             }
             (root / "snapshots" / f"{name}.json").write_text(
                 json.dumps(manifest, indent=2), encoding="utf-8"
@@ -199,6 +195,8 @@ class BackupService:
                 )
             )
             raise BackupError(result.message, detail=str(exc)) from exc
+        finally:
+            whole.unlink(missing_ok=True)  # kept as a species copy, or no longer needed
         try:
             restore.remember_backup_folder(self._paths, root)
         except OSError:
@@ -221,6 +219,33 @@ class BackupService:
             result.seconds,
         )
         return self._record(result)
+
+    def _keep(
+        self, root: Path, name: str, whole: Path
+    ) -> tuple[Path, snapshot.Verification, str | None]:
+        """Keep snapshot `whole` as backup `name`: as your own data, with the species copy
+        it goes with (docs/32), or whole if it can't be split. The species copy is
+        written, and checked in full, only if there's none for these species lists yet.
+        Returns the backup, its check, and its species copy's fingerprint (None: whole)."""
+        fingerprint = backup_parts.fingerprint(whole)
+        if fingerprint is None:
+            target = root / "snapshots" / f"{name}.db"
+            copy_atomically(whole, target)
+            return target, _checked_or_removed(target), None
+        if links := backup_parts.broken_links(whole):
+            raise BackupError(
+                "The backup copy failed its check, so it was discarded. Your data is fine.",
+                detail=f"{links} rows point at something missing",
+            )
+        species = backup_parts.species_copy(root, fingerprint)
+        if not species.exists():
+            species.parent.mkdir(parents=True, exist_ok=True)
+            copy_atomically(whole, species)
+            _checked_or_removed(species)
+            log.info("Species copy %s… kept for the backups", fingerprint[:12])
+        target = root / "snapshots" / f"{name}{backup_parts.SUFFIX}"
+        backup_parts.write_own(whole, target, fingerprint)
+        return target, _checked_or_removed(target, links=False), fingerprint
 
     def _record(self, result: BackupResult) -> BackupResult:
         with self._db.transaction() as conn:
@@ -293,7 +318,9 @@ class BackupService:
             if snap not in keep:
                 snapshot.remove(snap)
         remove_stale_parts(folder)  # snapshots interrupted before they finished
+        remove_stale_parts(folder.parent / "species")
         remove_stale_parts(folder.parent / "photos", recursive=True)
+        remove_stale_parts(self._paths.backup_work)
 
     def snapshots(self) -> list[Path]:
         return _snapshots_in(self.folder() / "snapshots")
@@ -340,7 +367,29 @@ class BackupService:
 
 def _snapshots_in(folder: Path) -> list[Path]:
     """Thicket's own backups in `folder`, newest first (their names start with a
-    sortable timestamp). Other .db files there are someone else's: never touched."""
+    sortable timestamp): whole ones (.db) and your own data (.backup, docs/32). Other
+    files there are someone else's: never touched."""
     if not folder.exists():
         return []
-    return sorted((p for p in folder.glob("*.db") if SNAPSHOT_NAME.match(p.stem)), reverse=True)
+    found = (
+        p
+        for p in folder.iterdir()
+        if p.suffix in (".db", backup_parts.SUFFIX) and SNAPSHOT_NAME.match(p.stem) and p.is_file()
+    )
+    return sorted(found, key=lambda p: p.name, reverse=True)
+
+
+def _taken(folder: Path, name: str) -> bool:
+    return any((folder / f"{name}{s}").exists() for s in (".db", backup_parts.SUFFIX))
+
+
+def _checked_or_removed(path: Path, links: bool = True) -> snapshot.Verification:
+    """Check a file as written to the backup folder; one that fails is removed."""
+    check = snapshot.verify(path, links)
+    if not check.ok:
+        path.unlink(missing_ok=True)
+        raise BackupError(
+            "The backup copy failed its check, so it was discarded. Your data is fine.",
+            detail=str(check),
+        )
+    return check

@@ -50,6 +50,12 @@ class DataPaths:
         """Safety copies made before upgrades/restores (separate from user backups)."""
         return self.root / "safety-copies"
 
+    @property
+    def backup_work(self) -> Path:
+        """Where a backup's snapshot is made before it's split (backup_parts): on this
+        drive, so a slow or cloud-synced backup folder only gets the files it keeps."""
+        return self.root / "backup-work"
+
     def ensure(self) -> DataPaths:
         for folder in (
             self.root,

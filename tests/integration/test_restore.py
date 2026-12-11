@@ -73,8 +73,10 @@ def test_backups_are_single_files(ctx):
     """A snapshot must not leave -wal/-shm side files behind once it's been verified."""
     add(ctx)
     ctx.backup.backup_now("manual")
-    folder = ctx.backup.folder() / "snapshots"
-    assert sorted(p.suffix for p in folder.iterdir()) == [".db", ".json"]
+    root = ctx.backup.folder()
+    assert sorted(p.suffix for p in (root / "snapshots").iterdir()) == [".backup", ".json"]
+    assert [p.suffix for p in (root / "species").iterdir()] == [".db"]
+    assert list(ctx.paths.backup_work.iterdir()) == []  # the working copy is gone too
 
 
 def test_latest_backup_is_found_even_if_the_data_file_is_damaged(ctx, paths, tmp_path):

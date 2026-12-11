@@ -91,7 +91,7 @@ class RestoreDialog(QDialog):
             self,
             "Choose a Thicket backup",
             str(self.ctx.backup.folder()),
-            "Thicket backup (*.db)",
+            "Thicket backup (*.backup *.db)",
         )
         if path:
             self.restore(describe(Path(path)))
