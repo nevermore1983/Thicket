@@ -162,3 +162,15 @@ def test_closing_thicket_stops_slimming(window, monkeypatch):
     monkeypatch.setattr(window.ctx.backup, "needed_on_exit", lambda: False)
     window.close()
     assert stopped == [True]
+
+
+def test_the_smoke_test_passes_on_pythons_own_openssl():
+    app._smoke_ssl()
+
+
+def test_the_smoke_test_stops_a_build_with_another_openssl(monkeypatch):
+    import ssl
+
+    monkeypatch.setattr(ssl, "OPENSSL_VERSION_INFO", (3, 5, 0, 6, 0))  # Git's, in Python's place
+    with pytest.raises(RuntimeError, match="was built for OpenSSL"):
+        app._smoke_ssl()

@@ -10,6 +10,7 @@ checks it opens and exits cleanly.
 
 from __future__ import annotations
 
+import filecmp
 import os
 import shutil
 import subprocess
@@ -125,7 +126,29 @@ def run_pyinstaller() -> None:
         *[arg for mod in EXCLUDE for arg in ("--exclude-module", mod)],
         str(ROOT / "src" / "wildlife" / "__main__.py"),
     ]
-    subprocess.run(cmd, check=True, cwd=ROOT)
+    # Python's own DLL folder goes first on PATH. PyInstaller's Qt support looks for
+    # OpenSSL anywhere on PATH, and a copy it finds elsewhere (Git's, say) has the same
+    # name as Python's, so it would replace it (docs/14)
+    path = os.pathsep.join([str(python_dlls()), os.environ.get("PATH", "")])
+    subprocess.run(cmd, check=True, cwd=ROOT, env={**os.environ, "PATH": path})
+
+
+def python_dlls() -> Path:
+    """The folder of the Python building the app, holding its own OpenSSL and SQLite."""
+    return Path(sys.base_prefix) / "DLLs"
+
+
+def openssl_problems(dist: Path, own: Path) -> list[str]:
+    """Every OpenSSL file in the app must be Python's own copy: Python's downloads run
+    on it, and Python was built for exactly that version."""
+    found = sorted(p for name in ("libssl*.dll", "libcrypto*.dll") for p in dist.rglob(name))
+    if not found:
+        return ["No OpenSSL was bundled, so Thicket couldn't download anything"]
+    return [
+        f"{p.relative_to(dist)} isn't Python's own copy (from {own})"
+        for p in found
+        if not (own / p.name).is_file() or not filecmp.cmp(p, own / p.name, shallow=False)
+    ]
 
 
 def trim() -> int:
@@ -168,6 +191,8 @@ def smoke_log_ok(returncode: int, log: str) -> tuple[bool, str]:
         and "Smoke test: catalogue" in log
         and "Smoke test: RAW ok" in log
         and "Smoke test: icon ok" in log
+        and "Smoke test: SQLite" in log
+        and "Smoke test: OpenSSL" in log
     )
     if "Smoke test: map ready" in log and "Smoke test OK" in log:
         return basics, "map drawn"
@@ -197,6 +222,10 @@ def main() -> None:
     run_pyinstaller()
     saved = trim()
     print(f"Trimmed {saved / 1e6:.0f} MB. App folder: {size_of(DIST) / 1e6:.0f} MB at {DIST}")
+    problems = openssl_problems(DIST, python_dlls())
+    if problems:
+        raise SystemExit("OpenSSL check FAILED:\n" + "\n".join(problems))
+    print("OpenSSL: Python's own copy bundled")
     print(f"Third-party notices written ({notices.write(DIST)} licence files)")
     smoke_test()
 

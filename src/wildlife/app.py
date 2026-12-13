@@ -169,6 +169,7 @@ def _smoke_checks(window, app) -> None:
     )
     _smoke_raw()
     _smoke_sqlite()
+    _smoke_ssl()
     if app.windowIcon().isNull():
         raise RuntimeError("The app icon wasn't bundled")
     log.info("Smoke test: icon ok")
@@ -212,6 +213,22 @@ def _smoke_sqlite() -> None:
     finally:
         conn.close()
     log.info("Smoke test: SQLite %s, page list ok", sqlite3.sqlite_version)
+
+
+def _smoke_ssl() -> None:
+    """Prove Python's downloads run on the OpenSSL it was built for. PyInstaller's Qt
+    support can bundle another copy with the same name from elsewhere on the build
+    machine (docs/14)."""
+    import ssl
+
+    built_for = ssl._OPENSSL_API_VERSION  # (3, 5, 0, 10, 0) for 3.5.10
+    if built_for != ssl.OPENSSL_VERSION_INFO:
+        wanted = f"{built_for[0]}.{built_for[1]}.{built_for[3]}"
+        raise RuntimeError(
+            f"Python was built for OpenSSL {wanted}, but {ssl.OPENSSL_VERSION} was bundled"
+        )
+    ssl.create_default_context()  # reads Windows' trusted certificates into it
+    log.info("Smoke test: %s, as Python was built for", ssl.OPENSSL_VERSION)
 
 
 def _already_running(restarting: bool) -> bool:
