@@ -259,7 +259,7 @@ _LATIN_AMERICA = (
     ("Suriname", "SR", 4.1, -55.9, 6.8, ("nl",)),
     ("Trinidad and Tobago", "TT", 10.7, -61.2, 8.6, ()),
     ("Turks and Caicos Islands", "TC", 21.7, -71.8, 8.6, ()),
-    ("United States Virgin Islands", "VI", 18.0, -64.8, 9.6, ()),
+    ("United States Virgin Islands", "VI", 18.0, -64.8, 8.6, ()),
     ("Uruguay", "UY", -32.8, -56.0, 6.4, ("es",)),
     ("Venezuela", "VE", 7.1, -66.2, 5.4, ("es",)),
 )
@@ -315,7 +315,7 @@ _AFRICA = (
     ("Réunion", "RE", -21.12, 55.53, 9.6, ("fr",)),
     ("Rwanda", "RW", -1.95, 29.9, 8.2, ("rw", "fr")),
     ("Saint Helena, Ascension and Tristan da Cunha", "SH", -15.96, -5.71, 11.0, ()),
-    ("São Tomé and Príncipe", "ST", 0.95, 7.05, 8.4, ("pt",)),
+    ("São Tomé and Príncipe", "ST", 0.95, 7.05, 7.6, ("pt",)),
     ("Senegal", "SN", 14.5, -14.5, 6.6, ("fr", "wo")),
     ("Seychelles", "SC", -4.68, 55.49, 9.8, ("fr",)),
     ("Sierra Leone", "SL", 8.5, -11.8, 7.4, ()),
