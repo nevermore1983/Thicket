@@ -199,8 +199,8 @@ class SettingsPage(QWidget):
                     _row(
                         "Online background map",
                         "Map tiles come from OpenFreeMap. Only the map areas you view are "
-                        "requested; your sightings never leave this PC. When off, the map "
-                        "shows a plain outline.",
+                        "requested; your sightings never leave this PC. When off, a plain map "
+                        "of coasts and borders, built into Thicket, shows instead.",
                         online,
                     ),
                 ],

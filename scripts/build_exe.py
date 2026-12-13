@@ -193,6 +193,7 @@ def smoke_log_ok(returncode: int, log: str) -> tuple[bool, str]:
         and "Smoke test: icon ok" in log
         and "Smoke test: SQLite" in log
         and "Smoke test: OpenSSL" in log
+        and "Smoke test: world map tiles ok" in log
     )
     if "Smoke test: map ready" in log and "Smoke test OK" in log:
         return basics, "map drawn"

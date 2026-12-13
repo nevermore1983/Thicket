@@ -8,6 +8,7 @@ without opening any network port.
     wildlife://app/map.html          a file from ui/web/assets/
     wildlife://app/qwebchannel.js    Qt's bridge script
     wildlife://app/data/<name>?v=3   data Python published with WebHandler.publish()
+    wildlife://app/world/2/1/3.pbf   a tile of the offline world map (world.py)
 
 A request interceptor (NetworkGate) keeps the pages away from the internet,
 except for the online map host while "Allow online features" is on.
@@ -17,6 +18,8 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import re
+import sqlite3
 import threading
 from importlib import resources
 from pathlib import Path
@@ -40,13 +43,21 @@ from PySide6.QtWebEngineCore import (
     QWebEngineUrlSchemeHandler,
 )
 
+from wildlife.ui.web.world import world_tiles
+
 log = logging.getLogger(__name__)
 SCHEME = b"wildlife"
 ONLINE_HOSTS = frozenset({"tiles.openfreemap.org"})
 ASSETS = Path(str(resources.files("wildlife.ui.web") / "assets"))
+WORLD_TILE = re.compile(r"world/(\d{1,2})/(\d{1,4})/(\d{1,4})\.pbf")  # level/column/row
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/geo+json", ".geojson")
+
+
+def world_tiles_file() -> Path:
+    """The offline world map's tiles (world.py), with the map page's other files."""
+    return ASSETS / "world" / "world.mbtiles"
 
 
 def prepare() -> None:
@@ -93,6 +104,8 @@ class WebHandler(QWebEngineUrlSchemeHandler):
                 job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
             else:
                 self._reply(job, *found)
+        elif match := WORLD_TILE.fullmatch(path):
+            self._world_tile(job, *map(int, match.groups()))
         else:
             file = (ASSETS / path).resolve()
             if ASSETS.resolve() not in file.parents or not file.is_file():  # never outside assets
@@ -101,6 +114,20 @@ class WebHandler(QWebEngineUrlSchemeHandler):
                 return
             mime = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
             self._reply(job, file.read_bytes(), mime)
+
+    def _world_tile(self, job: QWebEngineUrlRequestJob, z: int, x: int, y: int) -> None:
+        """A tile of the offline world map. Open sea has no tile stored, and gets an empty
+        one: "not found" would show as an error on the map page."""
+        try:
+            data = world_tiles(world_tiles_file()).tile(z, x, y)
+        except (sqlite3.Error, OSError) as e:
+            log.warning("Couldn't read the world map's tile %s/%s/%s: %s", z, x, y, e)
+            job.fail(QWebEngineUrlRequestJob.Error.RequestFailed)
+            return
+        if data is None:
+            job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
+        else:
+            self._reply(job, data, "application/x-protobuf")
 
     @staticmethod
     def _reply(job: QWebEngineUrlRequestJob, data: bytes, mime: str) -> None:

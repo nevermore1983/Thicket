@@ -174,3 +174,15 @@ def test_the_smoke_test_stops_a_build_with_another_openssl(monkeypatch):
     monkeypatch.setattr(ssl, "OPENSSL_VERSION_INFO", (3, 5, 0, 6, 0))  # Git's, in Python's place
     with pytest.raises(RuntimeError, match="was built for OpenSSL"):
         app._smoke_ssl()
+
+
+def test_the_smoke_test_reads_the_world_maps_tiles():
+    app._smoke_world_map()
+
+
+def test_the_smoke_test_stops_a_build_without_the_world_maps_tiles(monkeypatch, tmp_path):
+    from wildlife.ui.web import scheme
+
+    monkeypatch.setattr(scheme, "ASSETS", tmp_path)  # the map page's files, but no tiles
+    with pytest.raises(RuntimeError, match="tiles weren't bundled"):
+        app._smoke_world_map()

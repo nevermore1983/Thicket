@@ -69,13 +69,14 @@ def test_pyinstaller_looks_in_pythons_own_folder_first(monkeypatch):
     assert (build_exe.python_dlls() / SSL).is_file()
 
 
-def test_the_smoke_test_needs_the_sqlite_and_openssl_checks():
+def test_the_smoke_test_needs_the_sqlite_openssl_and_world_map_checks():
     log = "\n".join(
         [
             "Smoke test: catalogue 2026.11, 40,104 taxa, first Animalia",
             "Smoke test: RAW ok (LibRaw 0.21.4, numpy 2.3.5)",
             "Smoke test: SQLite 3.55.0, page list ok",
             "Smoke test: OpenSSL 3.5.10 1 Dec 2026, as Python was built for",
+            "Smoke test: world map tiles ok (the whole world in 18,822 bytes)",
             "Smoke test: icon ok",
             "Smoke test: map ready",
             "Smoke test OK",
@@ -84,3 +85,5 @@ def test_the_smoke_test_needs_the_sqlite_and_openssl_checks():
     assert build_exe.smoke_log_ok(0, log) == (True, "map drawn")
     without_openssl = log.replace("Smoke test: OpenSSL", "Something else")
     assert build_exe.smoke_log_ok(0, without_openssl)[0] is False
+    without_world_map = log.replace("Smoke test: world map", "Something else")
+    assert build_exe.smoke_log_ok(0, without_world_map)[0] is False

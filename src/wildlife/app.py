@@ -170,6 +170,7 @@ def _smoke_checks(window, app) -> None:
     _smoke_raw()
     _smoke_sqlite()
     _smoke_ssl()
+    _smoke_world_map()
     if app.windowIcon().isNull():
         raise RuntimeError("The app icon wasn't bundled")
     log.info("Smoke test: icon ok")
@@ -229,6 +230,21 @@ def _smoke_ssl() -> None:
         )
     ssl.create_default_context()  # reads Windows' trusted certificates into it
     log.info("Smoke test: %s, as Python was built for", ssl.OPENSSL_VERSION)
+
+
+def _smoke_world_map() -> None:
+    """Prove the offline world map's tiles were bundled and read as the map page asks for
+    them (docs/33). Drawing them needs a graphics card, which GitHub's build machines lack."""
+    from wildlife.ui.web.scheme import world_tiles_file
+    from wildlife.ui.web.world import world_tiles
+
+    path = world_tiles_file()
+    if not path.is_file():
+        raise RuntimeError(f"The world map's tiles weren't bundled: {path} is missing")
+    level_0 = world_tiles(path).tile(0, 0, 0)
+    if not level_0:
+        raise RuntimeError("The world map's tiles have no map of the whole world")
+    log.info("Smoke test: world map tiles ok (the whole world in %s bytes)", f"{len(level_0):,}")
 
 
 def _already_running(restarting: bool) -> bool:

@@ -12,8 +12,10 @@ from __future__ import annotations
 import importlib.metadata as md
 import json
 import shutil
+import sqlite3
 import ssl
 import sys
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,6 +49,13 @@ def _dist_files(dist: str) -> list[Path]:
 
 def _version(dist: str) -> str:
     return md.version(dist)
+
+
+def _natural_earth_version() -> str:
+    """Which version of Natural Earth the offline world map's tiles were made from."""
+    tiles = SRC / "ui" / "web" / "assets" / "world" / "world.mbtiles"
+    with closing(sqlite3.connect(f"{tiles.as_uri()}?mode=ro", uri=True)) as db:
+        return db.execute("SELECT value FROM metadata WHERE name = 'natural_earth'").fetchone()[0]
 
 
 def _vendor_version(folder: Path, file: str | None = None) -> str:
@@ -156,6 +165,16 @@ def components() -> list[Component]:
             "https://maplibre.org/",
             [maplibre / "LICENSE.txt"],
             _vendor_version(maplibre),
+        ),
+        Component(
+            "Natural Earth (the offline world map)",
+            "Public domain",
+            "https://www.naturalearthdata.com/",
+            [],
+            _natural_earth_version(),
+            "Land, lakes, coasts and country borders, made into map tiles for Thicket "
+            "(scripts/build_world_map.py). Terms: "
+            "https://www.naturalearthdata.com/about/terms-of-use/",
         ),
         Component(
             "Source Serif 4 (font)",

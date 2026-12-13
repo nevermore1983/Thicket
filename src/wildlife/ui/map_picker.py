@@ -160,8 +160,8 @@ class MapPicker(QDialog):
     def _page_failed(self, code: str, message: str) -> None:
         if code == "offline":
             self.banner.set_text(
-                "No internet, so the detailed map is unavailable: only a rough outline of "
-                "Britain shows. Areas you've viewed before may still appear."
+                "No internet, so the detailed map is unavailable: only a plain map of coasts and "
+                "borders shows. Areas you've viewed before may still appear."
             )
             self.banner.show()
             return
@@ -182,7 +182,8 @@ class MapPicker(QDialog):
             self.banner.hide()
             return
         self.banner.set_text(
-            "Online maps are turned off in Settings, so only a rough outline of Britain shows. "
+            "Online maps are turned off in Settings, so only a plain map of coasts and borders "
+            "shows. "
             "You can also type a grid reference or coordinates in the position box."
         )
         self.banner.show()

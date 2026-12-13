@@ -45,15 +45,32 @@ function formatDate(iso) {
 }
 
 // ---- styles -------------------------------------------------------------------
+// The plain map, drawn offline from Natural Earth's land, lakes, coasts and borders: map
+// tiles Python serves from a file inside Thicket (ui/web/world.py; docs/33).
 function plainStyle() {
   const t = state.theme;
+  const world = (id, type, paint, filter) => ({
+    id, type, source: 'world', 'source-layer': id.replace('-disputed', ''), paint, ...(filter && { filter }),
+  });
   return {
     version: 8,
-    sources: { land: { type: 'geojson', data: abs('./uk-outline.geojson'), attribution: 'Outline approximate' } },
+    sources: {
+      world: {
+        type: 'vector',
+        // Built by hand: new URL() would turn the {z}/{x}/{y} MapLibre fills in into %7Bz%7D
+        tiles: [`${abs('./')}world/{z}/{x}/{y}.pbf`],
+        maxzoom: 7, // closer in, MapLibre enlarges level 7
+        attribution: 'Made with Natural Earth',
+      },
+    },
     layers: [
       { id: 'water', type: 'background', paint: { 'background-color': t.water } },
-      { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': t.land } },
-      { id: 'coast', type: 'line', source: 'land', paint: { 'line-color': t.coast, 'line-width': 1 } },
+      world('land', 'fill', { 'fill-color': t.land }),
+      world('lake', 'fill', { 'fill-color': t.water }),
+      world('coast', 'line', { 'line-color': t.coast, 'line-width': 1 }),
+      // Settled borders solid; disputed ones, lines of control and the like dashed (d: 1)
+      world('border', 'line', { 'line-color': t.borders, 'line-width': 0.8 }, ['!', ['has', 'd']]),
+      world('border-disputed', 'line', { 'line-color': t.borders, 'line-width': 0.8, 'line-dasharray': [3, 3] }, ['has', 'd']),
     ],
   };
 }
@@ -292,7 +309,7 @@ function recolourPin() {
   placePin(at, false);
 }
 
-// ---- errors: fall back to the plain outline when the online map can't load -----------
+// ---- errors: fall back to the plain map when the online map can't load -----------
 function onError(e) {
   const message = (e.error && e.error.message) || String(e.error || e);
   const network = /Failed to fetch|AJAXError|NetworkError|ERR_|status 0|blocked/i.test(message);

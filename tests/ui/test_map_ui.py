@@ -167,6 +167,41 @@ def test_maplibre_draws_the_pins_and_squares(window, map_page, qtbot):
     qtbot.waitUntil(lambda: drawn(map_page, qtbot, ["pins", "clusters"]) >= 2, timeout=10_000)
 
 
+def fetched(page, qtbot, address: str):
+    """What the page gets when it asks for an address itself: its size in bytes, or the
+    status of a refusal ("status 404"). A refusal's body is never read: with Qt's address
+    handlers, reading it never finishes."""
+    js(
+        page,
+        qtbot,
+        f"(window.__got = 'waiting', fetch('{address}')"
+        ".then((r) => (r.ok ? r.arrayBuffer().then((b) => b.byteLength) : 'status ' + r.status))"
+        ".then((v) => { window.__got = v; }, () => { window.__got = 'failed'; }), 0)",
+    )
+    got = []
+    qtbot.waitUntil(
+        lambda: got.append(js(page, qtbot, "window.__got")) or got[-1] != "waiting", timeout=5000
+    )
+    return got[-1]
+
+
+def test_the_plain_map_draws_the_world_from_its_own_tiles(window, map_page, qtbot):
+    """Offline, the background is Natural Earth's world map, from tiles inside Thicket (docs/33)."""
+    map_page.bridge.command("fit", bounds={"west": -9.0, "south": 50.0, "east": 2.0, "north": 56.0})
+    for layer in ("land", "coast", "border"):  # the UK and Ireland, and the border between
+        qtbot.waitUntil(lambda layer=layer: drawn(map_page, qtbot, [layer]) > 0, timeout=10_000)
+    assert js(map_page, qtbot, "window.__map.getLayer('border-disputed').type") == "line"
+    credit = js(
+        map_page, qtbot, "document.querySelector('.maplibregl-ctrl-attrib-inner').textContent"
+    )
+    assert "Natural Earth" in credit
+    # The page asking for tiles itself, as MapLibre does: the whole world; open sea in the
+    # South Pacific, which is stored as nothing; and a level deeper than the map has
+    assert fetched(map_page, qtbot, "world/0/0/0.pbf") > 1000
+    assert fetched(map_page, qtbot, "world/7/21/81.pbf") == 0
+    assert fetched(map_page, qtbot, "world/8/0/0.pbf") == "status 404"
+
+
 def test_switching_theme_recolours_the_map(window, map_page, qtbot):
     """Changing theme while the map is open (Settings, or Windows going dark) must recolour it."""
     from wildlife.config.settings import Theme
@@ -177,12 +212,17 @@ def test_switching_theme_recolours_the_map(window, map_page, qtbot):
             map_page, qtbot, "window.__map.getPaintProperty('highlight', 'circle-stroke-color')"
         )
 
+    def land() -> str:  # the plain map's land
+        return js(map_page, qtbot, "window.__map.getPaintProperty('land', 'fill-color')")
+
     qtbot.waitUntil(lambda: accent() == window.theme.tokens.accent, timeout=10_000)
     try:
         window.theme.set_theme(Theme.DARK)
         qtbot.waitUntil(lambda: accent() == DARK.accent, timeout=10_000)
+        qtbot.waitUntil(lambda: land() == DARK.surface, timeout=10_000)
         window.theme.set_theme(Theme.LIGHT)
         qtbot.waitUntil(lambda: accent() == LIGHT.accent, timeout=10_000)
+        qtbot.waitUntil(lambda: land() == LIGHT.surface, timeout=10_000)
     finally:
         window.theme.set_theme(Theme.SYSTEM)
 

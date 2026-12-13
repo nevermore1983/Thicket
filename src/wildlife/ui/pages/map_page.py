@@ -47,7 +47,7 @@ BASEMAPS = (
     ("standard", "Standard"),
     ("light", "Light"),
     ("dark", "Dark"),
-    ("plain", "Plain outline"),
+    ("plain", "Plain map"),
 )
 PIN = 22  # pin diameter in logical pixels
 
@@ -97,11 +97,12 @@ def theme_payload(ctx: AppContext, t: Tokens) -> dict:
         "land": t.surface,
         "water": t.surface_3,
         "coast": t.border_strong,
+        "borders": t.text_3,  # country borders on the plain map
     }
 
 
 def resolve_basemap(choice: str, online: bool, dark: bool) -> str:
-    """The background map to draw: the plain outline when online maps are off, and for
+    """The background map to draw: the plain map when online maps are off, and for
     "Automatic" the one that suits the theme."""
     if not online:
         return "plain"
@@ -433,13 +434,14 @@ class MapPage(QWidget):
     def _update_banner(self) -> None:
         if not self._online_allowed():
             text = (
-                "Online maps are turned off in Settings, so the background is a plain outline. "
-                "Your sightings still show."
+                "Online maps are turned off in Settings, so the background is a plain map of coasts "
+                "and borders. Your sightings still show."
             )
         elif self.offline and self._resolved_basemap() != "plain":
             text = (
                 "No internet, so the detailed background map is unavailable. Your sightings "
-                "still show on a plain outline. Areas you've viewed before may still appear."
+                "still show on a plain map of coasts and borders. Areas you've viewed before may "
+                "still appear."
             )
         elif self._nothing:
             text = (
