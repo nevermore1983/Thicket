@@ -202,6 +202,37 @@ def test_the_plain_map_draws_the_world_from_its_own_tiles(window, map_page, qtbo
     assert fetched(map_page, qtbot, "world/8/0/0.pbf") == "status 404"
 
 
+def test_the_map_draws_once_more_when_it_settles_after_a_move(window, map_page, qtbot):
+    """While the map moves, MapLibre keeps the old tiles so their badges can fade out. It
+    lets them go only after drawing its last frame, so without one frame more an old badge
+    ("53" from zoom 7) could stay on the whole world's cluster ("19k"). map.js asks for it."""
+    for lat in (54.0, 54.2, 54.4):
+        add(window.ctx, lat=lat, lon=-2.0)
+    map_page.refresh()
+    qtbot.waitUntil(lambda: map_page._bounds is not None, timeout=5000)
+    map_page.bridge.command(
+        "fit", bounds={"west": -2.5, "south": 53.8, "east": -1.5, "north": 54.6}
+    )
+    qtbot.waitUntil(lambda: drawn(map_page, qtbot, ["pins", "clusters"]) >= 1, timeout=10_000)
+    js(
+        map_page,
+        qtbot,
+        "(window.__frames = [], ['render', 'idle'].forEach((e) => window.__map.on(e, () =>"
+        " window.__frames.push(e))), window.__map.jumpTo({center: [0, 20], zoom: 1.6}), 0)",
+    )
+
+    def seen() -> list[str]:  # as one text: Qt hands a JavaScript list of words to Python as ""
+        return js(map_page, qtbot, "window.__frames.join(' ')").split()
+
+    qtbot.waitUntil(lambda: "idle" in seen(), timeout=10_000)
+    qtbot.wait(1000)
+    frames = seen()
+    settled_again = frames[frames.index("idle") + 1 :]
+    assert "render" in settled_again and settled_again[-1] == "idle"
+    qtbot.wait(500)  # and then it stops: no endless redrawing
+    assert js(map_page, qtbot, "window.__frames.length") == len(frames)
+
+
 def test_switching_theme_recolours_the_map(window, map_page, qtbot):
     """Changing theme while the map is open (Settings, or Windows going dark) must recolour it."""
     from wildlife.config.settings import Theme

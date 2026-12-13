@@ -135,6 +135,18 @@ function resolveImage(id) {
   }
 }
 
+// When the map moves, MapLibre keeps the old tiles for a moment so their badges can fade
+// out, and hides a new badge drawn in the same place. It lets the old tiles go only after
+// drawing a frame, then stops drawing if nothing else changed, so the last frame can still
+// show an old badge: "53" from zoom 7 over the whole world, where the cluster is 19k. So
+// once the map has settled after a move, draw it once more without them.
+let movedSinceSettled = false;
+function redrawOnceSettled() {
+  if (!movedSinceSettled) return;
+  movedSinceSettled = false;
+  map.triggerRepaint();
+}
+
 // ---- our layers (re-added whenever the background style changes) ------------------
 function rampColour(max) {
   // species count / most species in any square, 0..1, onto the ramp's coloured steps
@@ -348,6 +360,8 @@ const commands = {
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     map.on('style.load', () => { styleReady = true; addOurLayers(); });
     map.setMissingStyleImageResolver(resolveImage);
+    map.on('movestart', () => { movedSinceSettled = true; });
+    map.on('idle', redrawOnceSettled);
     map.on('mousemove', onMove);
     map.on('mouseout', () => { tip.hidden = true; });
     map.on('click', onClick);
