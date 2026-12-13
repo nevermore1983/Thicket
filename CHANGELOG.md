@@ -2,6 +2,18 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.15.0
+
+**A map of the whole world, offline.** When online maps are off in Settings, or the internet is down, the map's background used to be a rough outline of Britain and Ireland. Anywhere else, your sightings sat on an empty background. Now it's a plain map of the whole world: land, large lakes, coasts and country borders, with disputed borders dashed. It's built into Thicket from Natural Earth's free maps, and follows the light and dark themes.
+
+- **More detail as you zoom in.** Continents are drawn from a lighter map, and countries and counties from a finer one. It's still a plain map, with no roads, towns or place names: the online maps keep those.
+- **Everywhere the plain background is used:** the Map page and **Choose on map**, whenever online maps are off or out of reach. The background choice **Plain outline** is now called **Plain map**.
+- **Just as quick.** With 20,000 sightings, the map is drawn in 1.2 s and uses about as much memory as the old outline did. The download is about 5 MB bigger.
+
+Also:
+
+- **Cluster numbers are right after a big jump.** Jumping from close in to the whole world could leave a cluster showing an old number, such as 53 where it held 19,381 sightings, until the map moved again. The map now draws once more when it settles.
+
 ## 1.14.1
 
 - **Newer Python, SQLite and OpenSSL inside Thicket.** Thicket now runs on Python 3.13.18 instead of 3.13.14. With it come SQLite 3.55.0, which stores your data, and OpenSSL 3.5.10, which secures Thicket's downloads, such as region species packs and iNaturalist photos. They bring the fixes made to all three since 1.14.0.
