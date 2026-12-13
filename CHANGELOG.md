@@ -2,6 +2,11 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.14.1
+
+- **Newer Python, SQLite and OpenSSL inside Thicket.** Thicket now runs on Python 3.13.18 instead of 3.13.14. With it come SQLite 3.55.0, which stores your data, and OpenSSL 3.5.10, which secures Thicket's downloads, such as region species packs and iNaturalist photos. They bring the fixes made to all three since 1.14.0.
+- **Downloads use Python's own OpenSSL again.** The way 1.14.0 was built let an older copy of OpenSSL, from another program on the build machine, take the place of the one that comes with Python. Downloads still worked and still checked each website's certificate, but missed recent OpenSSL fixes. The build now always takes Python's own copy, and checks that it did.
+
 ## 1.14.0
 
 **Backups take far less room.** Nearly all of your data file is the species lists: the UK's and each region you've added. Every backup used to copy them again, so with 14 regions each backup was over 400 MB. Now each backup holds only your own data (sightings, places, outings, photo details and settings): a few MB. The species lists are kept once, in the backup folder's **species** folder, and shared by every backup made while they stay the same. They're copied again only when they change, such as when you add or update a region. In a simulated year of daily backups with 14 regions, the backups kept took 2.2 GB instead of 8.8 GB when the lists changed 3 times, and 5.2 GB when they changed every month.
