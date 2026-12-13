@@ -312,7 +312,6 @@ WildLife\
 ├─ photos\2026\10\<sha256>.jpg      originals, by date taken (import date if unknown)
 ├─ thumbnails\256\ab\<sha256>.webp  grid thumbnails   ┐ cache: safe to delete,
 ├─ thumbnails\1024\ab\<sha256>.webp viewer previews   ┘ rebuilt automatically
-├─ maps\uk.pmtiles                  optional offline map pack
 └─ logs\wildlife.log (+ .1 … .5)    rotating logs, 1 MB each, UTF-8
 ```
 
@@ -422,7 +421,9 @@ The web pages are **renderers only**. All data and decisions come from Python, a
 | Py → Charts | `render(chartId, spec)` · `setTheme(…)` | Draw a chart from prepared data |
 | Charts → Py | `chartClicked(chartId, key)` | Open matching sightings |
 
-All JavaScript libraries are **bundled** in `ui/web/assets/vendor/`, so nothing loads from the internet. Offline map tiles are served by a custom `wildlife-tiles://` URL handler in Python, with no local web server and no open ports.
+All JavaScript libraries are **bundled** in `ui/web/assets/vendor/`, so nothing loads from the internet. Pages and their data are served by a custom `wildlife://app/` URL handler in Python (`ui/web/scheme.py`), with no local web server and no open ports.
+
+**The offline world map (1.15.0, `docs/33-offline-world-map-plan.md`).** With online maps off or out of reach, the map draws Natural Earth's land, lakes, coasts and borders from vector map tiles inside Thicket: `ui/web/assets/world/world.mbtiles` (6.0 MB), made by `scripts/build_world_map.py`. Zoom levels 0–3 come from Natural Earth's lighter map and 4–7 from its finer one; closer in, MapLibre enlarges level 7. The page asks for `wildlife://app/world/{z}/{x}/{y}.pbf`, and `ui/web/world.py` reads that tile from the file, opened read-only. Open sea is an empty tile. The packaged app's smoke test reads the whole world's tile.
 
 ---
 
@@ -498,7 +499,8 @@ The stress-test generator from the spike moves into `scripts/make_demo_data.py`.
 | PySide6 6.12.x | UI, web engine, positioning | LGPL-3.0 |
 | Pillow | Image reading, EXIF, thumbnails | MIT-CMU |
 | **pi-heif** | HEIC/HEIF **decoding** (iPhone photos) | BSD-3 / LGPL wheels. Decode-only, so no GPL encoder is bundled. |
-| MapLibre GL JS 5.x, pmtiles.js | Map (bundled JS) | BSD-3 |
+| MapLibre GL JS 6.x | Map (bundled JS) | BSD-3 |
+| Natural Earth 5.1.2 | The offline world map, as map tiles made by `scripts/build_world_map.py` | Public domain |
 | Apache ECharts | Charts (bundled JS) | Apache-2.0 |
 | Lucide icons | Icons (bundled SVG) | ISC |
 | *Dev:* pytest, pytest-qt, ruff | Tests, lint, format | MIT |

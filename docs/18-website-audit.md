@@ -2,7 +2,7 @@
 
 **Date:** 18 October 2026
 **Scope:** the live site at https://nevermore1983.github.io/Thicket/ (all 5 pages, the stylesheet, images and font), its publish workflow, and every claim it makes about the app.
-**Status:** A1–A13, B1–B14 and C3 fixed (section 6). C1 fixed after 1.13.2 (checkboxes drawn in the theme's colours, `ui/theme/style.py`). Left: B15 (your step), B16 (later), C2 (app work, proposed as its own session).
+**Status:** A1–A13, B1–B14 and C3 fixed (section 6). C1 fixed after 1.13.2 (checkboxes drawn in the theme's colours, `ui/theme/style.py`). C2 fixed in 1.15.0 (an offline map of the whole world, `docs/33-offline-world-map-plan.md`). Left: B15 (your step), B16 (later).
 
 **How it was done:**
 - Read every page and the stylesheet again.
@@ -80,7 +80,7 @@ Contrast notes (no action needed):
 | # | What | Where |
 |---|---|---|
 | C1 | **App: unticked checkboxes are nearly invisible in dark mode.** For example, the map's "Places" box: a 1.1:1 box with no border. The guideline asks for 3:1. Nothing in the app's stylesheet styles the checkbox, so Qt draws it from the palette. | `ui/theme/stylesheet.py` |
-| C2 | **App: the offline map outline only covers Britain and Ireland.** US users with online maps off, or offline, see a blank background. | `ui/web/assets/uk-outline.geojson`, `map.js` `plainStyle` |
+| C2 | **App: the offline map outline only covers Britain and Ireland.** US users with online maps off, or offline, see a blank background. **Fixed in 1.15.0:** the plain map covers the whole world (`docs/33`). | `ui/web/assets/uk-outline.geojson`, `map.js` `plainStyle` |
 | C3 | **Release: `SHA256SUMS.txt` has Windows line endings**, so the standard Mac and Linux check (`sha256sum -c`) refuses it. Windows' `Get-FileHash` is fine. A one-line fix in the workflow. | `.github/workflows/release.yml` |
 
 ---

@@ -16,8 +16,8 @@ Your sightings are now on a map: as pins, as a heat map, or as species per grid 
 | **Grid squares** | Species per British National Grid square: 10 km squares when zoomed out, then 2 km, then 1 km. Hover shows e.g. "TQ57 · 42 species · 310 sightings". A record only counts in squares at least as big as its location uncertainty, and the page says how many were left out and why (rough location, or outside Great Britain). |
 | **Places** | A "Places" switch shows your saved places as dashed circles with their radius. |
 | **Right-click** | "Add sighting here" (position and a sensible uncertainty from the zoom, e.g. ±25 m at street level), "Create place here", "Copy position". |
-| **Background map** | Automatic (follows light/dark theme), Standard, Light, Dark, or Plain outline. Online maps come from OpenFreeMap. Tiles you've seen are cached (up to 300 MB), so they load faster and may still appear offline. |
-| **Offline / online off** | With no internet, or with **Settings › Online features** turned off, the map shows a plain UK outline with your pins and a banner explaining why. |
+| **Background map** | Automatic (follows light/dark theme), Standard, Light, Dark, or Plain outline (called **Plain map** since 1.15.0). Online maps come from OpenFreeMap. Tiles you've seen are cached (up to 300 MB), so they load faster and may still appear offline. |
+| **Offline / online off** | With no internet, or with **Settings › Online features** turned off, the map shows a plain UK outline with your pins and a banner explaining why. **Since 1.15.0** it's a plain map of the whole world's land, lakes, coasts and borders, built into Thicket from Natural Earth (`docs/33-offline-world-map-plan.md`). |
 | **Privacy** | A network gate lets the map page talk only to `tiles.openfreemap.org` over HTTPS, and to nothing when online features are off. Only map areas are requested; sightings never leave the PC. |
 | **Show on map** | From a sighting (centres and rings it), an outing, or a calendar day (the map filtered to that day). |
 | **Status line** | "19,364 sightings on the map · 636 without a location" (the second part lists them). |
@@ -34,7 +34,7 @@ How it fits together: the map is a web page (`ui/web/assets/map.js`) using the b
 |---|---|---|
 | Is MapLibre 6.11.2 still right? | The 6.x line is current and actively released | Kept. The bundled files match the official npm release byte for byte (checked against jsDelivr's published SHA-256 hashes); a test re-checks them every run |
 | Online background | OpenFreeMap: Liberty, Positron and Dark styles, no key, terms fine for an app, served via Cloudflare | Standard / Light / Dark backgrounds, only while "Allow online features" is on |
-| Offline UK map pack | Needs the Go `pmtiles` tool to cut a UK extract (no Python equivalent), pmtiles.js, a separate style and font files | **Deferred to Phase 12.** For now: plain outline + tile cache |
+| Offline UK map pack | Needs the Go `pmtiles` tool to cut a UK extract (no Python equivalent), pmtiles.js, a separate style and font files | **Deferred to Phase 12.** For now: plain outline + tile cache. (1.15.0 built a world map into Thicket instead, from Natural Earth: `docs/33`) |
 | Labels without downloads | Map text needs font files | Pin icons are drawn by Python and cluster numbers by the page on a canvas, so nothing extra is downloaded |
 
 ---
@@ -80,7 +80,7 @@ How it fits together: the map is a web page (`ui/web/assets/map.js`) using the b
 
 | Item | Where |
 |---|---|
-| Offline UK map pack (download in Settings) | Phase 12, if wanted (the tile cache already helps) |
+| Offline UK map pack (download in Settings) | Phase 12, if wanted (the tile cache already helps). 1.15.0 built a plain world map into Thicket instead (`docs/33`) |
 | Mini maps inside panels (sighting, day, outing) | Phase 12: "Show on map" covers it for now without a second browser engine |
 | "Visits vs richness" view (Could in the spec) | Phase 10, alongside statistics |
 | Irish Grid squares for Northern Ireland | Later, if you record there (those sightings still show as pins and heat) |
