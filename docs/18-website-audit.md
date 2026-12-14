@@ -2,7 +2,7 @@
 
 **Date:** 18 October 2026
 **Scope:** the live site at https://nevermore1983.github.io/Thicket/ (all 5 pages, the stylesheet, images and font), its publish workflow, and every claim it makes about the app.
-**Status:** A1–A13, B1–B14 and C3 fixed (section 6). C1 fixed after 1.13.2 (checkboxes drawn in the theme's colours, `ui/theme/style.py`). C2 fixed in 1.15.0 (an offline map of the whole world, `docs/33-offline-world-map-plan.md`). Left: B15 (your step), B16 (later).
+**Status:** A1–A13, B1–B14 and C3 fixed (section 6). C1 fixed after 1.13.2 (checkboxes drawn in the theme's colours, `ui/theme/style.py`). C2 fixed in 1.15.0 (an offline map of the whole world, `docs/33-offline-world-map-plan.md`). B15 done by you, and B16 fixed on 14 December 2026. Nothing is left.
 
 **How it was done:**
 - Read every page and the stylesheet again.
@@ -66,8 +66,8 @@
 | B12 | Nice | **Trim two page descriptions.** Google shows about 155–160 characters: the home page's is 185, Features' is 167. |
 | B13 | Nice | **Workflow pins.** <ul><li>The publish workflow downloads whatever pytest is newest. It could use the 9.1.1 the project already has locked, as the release workflow pins everything.</li><li>`ubuntu-latest` moves to Ubuntu 26 from 19 October; naming `ubuntu-24.04` keeps it steady.</li></ul> |
 | B14 | Nice | **The site test** compares headers across pages but not footers. It could also check the B5 tags once they're added. |
-| B15 | Your step | **Link the site from GitHub:** repo page › About (the cog) › Website. Then people browsing the code find the website. |
-| B16 | Later | **The 1.0.1 changelog entry** mentions `docs/15-code-audit.md`, which doesn't exist on the website. Making it a link to GitHub would help. |
+| B15 | Your step | **Link the site from GitHub:** repo page › About (the cog) › Website. Then people browsing the code find the website. **Done:** the repo page links to the website. |
+| B16 | Later | **The 1.0.1 changelog entry** mentions `docs/15-code-audit.md`, which doesn't exist on the website. Making it a link to GitHub would help. **Fixed on 14 December 2026:** it's a link to the file on GitHub, and so are the two later entries that name an audit (`docs/22`, `docs/30`). |
 
 Contrast notes (no action needed):
 - **Small grey text** (4.66:1) and **links** (4.60:1) pass, but only just; the minimum is 4.5.

@@ -66,7 +66,7 @@ Also:
 
 ## 1.12.1
 
-Fixes from a review of the code added since 1.5.1 (`docs/30-code-audit-4.md`):
+Fixes from a review of the code added since 1.5.1 ([docs/30-code-audit-4.md](https://github.com/nevermore1983/Thicket/blob/main/docs/30-code-audit-4.md)):
 
 - **Typing your region's name chooses it.** On the welcome screen and in **Add a region…**, when your search finds just one region, it's chosen, so typing "Kenya" and pressing Enter goes on with Kenya. Before, the welcome said "Choose your region first" until you also clicked it. Pressing Down moves from the search into the list.
 - **The welcome no longer says another region is chosen** (as Windows suggested) after you go back to United Kingdom, or pick a different region yourself.
@@ -170,7 +170,7 @@ What you get:
 
 ## 1.5.1
 
-Fixes and improvements from a check of the code (docs/22-code-audit-3.md).
+Fixes and improvements from a check of the code ([docs/22-code-audit-3.md](https://github.com/nevermore1983/Thicket/blob/main/docs/22-code-audit-3.md)).
 
 - Fixed: an eBird **Download My Data** file imported before 1.5.0 never got its outings. Import it again, and the sightings it brought in are grouped into one outing per checklist. (Nothing else changes: they still update from later downloads.)
 - Fixed: when eBird renames a species (it updates its names every year), your next download no longer brings those sightings in a second time.
@@ -259,7 +259,7 @@ The first version available to download from GitHub.
 
 ## 1.0.1
 
-Fixes from a full code audit (see `docs/15-code-audit.md`).
+Fixes from a full code audit (see [docs/15-code-audit.md](https://github.com/nevermore1983/Thicket/blob/main/docs/15-code-audit.md)).
 
 - Importing a photo that's in the recycle bin brings it back, instead of leaving it hidden there.
 - Deleting a place that an outing uses explains why it can't be deleted.
