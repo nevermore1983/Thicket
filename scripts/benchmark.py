@@ -179,6 +179,14 @@ def main() -> int:
         popup._refresh()
         record("Global search results", time.perf_counter() - t, 0.2, "ms")
         popup.hide()
+        # One and two letters, as the species box searches after each keystroke (docs/34)
+        short = [*"abcdefghijklmnopqrstuvwxyz", "ro", "bl", "gr", "ma", "sp", "co", "re", "wh"]
+        species_searches = []
+        for text in short:
+            t = time.perf_counter()
+            ctx.catalogue.search(text, 8)
+            species_searches.append(time.perf_counter() - t)
+        record("Species search, 1-2 letters (slowest)", max(species_searches), 0.2, "ms")
 
         window.go("sightings")
         page = window.sightings_page

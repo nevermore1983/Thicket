@@ -136,6 +136,8 @@ Both shortcuts were tried in scripts on copies of the test libraries, with the b
 
 As before, I'll report at the end of each step and wait for your OK.
 
+**Added after step 1 (your choice, 15 Dec):** a small **"Updating your data…"** window while the upgrade runs, as part of step 2. Until now no window appeared during an upgrade (section 9).
+
 **Your choices:**
 1. **Go ahead with this design (sections 3 and 4)?** I recommend it. It gives the same answers in a fraction of the time, and the costs are small and mostly one-time.
 2. **Release:** 1.16.0 with just this, or also the small tidy-up items from the list: the three harmless loose ends from the audits, and the eBird checklist in exports? I'd release this on its own, and do the tidy-up as a separate small release afterwards.
@@ -189,3 +191,53 @@ After the upgrade, adding France took 22.6 s, and the word index still matched e
 - **What forgetting the backup rule would really do.** A backup in two parts never copies any search index; the species copy is a copy of the whole data file, index included. Not counting the word index wouldn't make backups bigger. It would leave the index out of the species copy's fingerprint, and every restore would build it again (7 s with nine regions). Section 4 now says so.
 - **An upgrade that fails leaves the data file exactly as it was.** One test library still had an index of the same name from the prototype. Its upgrade stopped with an error, and the file was still version 10 with the same tables and indexes. (That index was from my prototype only; Thicket's own files never had it.)
 - **Thicket shows nothing while it upgrades.** No window appears until the safety copy and the upgrade are done: 2.5 s with the UK list, 23 s with nine regions. Every upgrade so far has been like this, but this one takes longer. A small "Updating your data…" window would make the wait clear (a choice for you).
+
+## 10. Step 2 done (15 December)
+
+**The search** (`data/repositories/taxa.py`):
+- **One or two letters and digits** now go through `_short`:
+  - first your species and the region's top 1,000 (shortcut A);
+  - if those don't give a full list of good matches, the names the word index finds (shortcut B), checked with the same three patterns as before (`WORD_START`).
+- **The ranking itself is unchanged** and shared by every kind of search (`ranked_sql`). It has two additions:
+  - **of a species' equally good names, its common name, then its scientific name, then the name added first** (section 3 D);
+  - **a last tie-break, the species added first**, so the same search always gives the same list. Before, SQLite picked between exact ties as it liked.
+- **Which letters may use the word index.** The index splits names into words at anything that isn't a letter or digit, judged by Unicode 6.1. Checked character by character, 21 of today's 138,495 letters and digits beyond plain English letters are word breaks to it: New Tai Lue vowel signs, which weren't letters yet in Unicode 6.1. None of them was a letter in Unicode 3.2 either, so the search asks Python's copy of Unicode 3.2. Anything else (punctuation, those 21) keeps the old way.
+
+**The "Updating your data…" window** (`ui/upgrading.py`):
+- **`AppContext.open` gets `while_upgrading`:** it's given the upgrade's work and runs it. By default it just runs it, so tests and scripts are unchanged. Only an upgrade goes through it, not a new data file or one that's up to date.
+- **The upgrade uses a connection of its own** (`_upgrade`), so it can run on another thread. SQLite connections stay on the thread that opened them.
+- **Thicket's `run_while_showing`** runs the work on a background thread. The window appears only after half a second, so a quick upgrade shows nothing. It has a moving bar and no close button, and it ignores Alt+F4 until the upgrade is done.
+- **Found on the way:** Qt 6 won't quit while a window refuses to close. My first version refused for ever, and a test script that quit while it was open hung. Now it refuses only until the upgrade is done. A test checks both.
+
+**Tests:**
+- **`tests/integration/test_short_search.py`, 5 tests:**
+  - **The new search gives exactly the list that checking every name gives.** This is checked for every search from "a" to "zz", plus 22 with capitals, accents, digits and punctuation, with lists of 1, 6, 8 and 20, and the band set to the top 3, 40 or 1,000 species. The library is the test list plus 1,500 invented species, a France pack of 800 (300 shared), species of your own, sightings (some in the recycle bin) and hidden species. It's tested as the UK (priorities 0–10) and as France (record counts). Both shortcuts are taken over 1,000 times each.
+  - A letter that wasn't one in Unicode 6.1 still finds its names.
+  - Every letter and digit of Unicode 3.2 is part of a word to SQLite, so a newer SQLite can't change it unnoticed.
+  - Of equally good names, the species' common name is shown.
+- **`tests/ui/test_upgrading.py`, 4 tests:**
+  - a long upgrade shows the window, and Thicket keeps responding (the upgrade runs on another thread);
+  - a quick upgrade shows none;
+  - a failed upgrade hands on its error, and the window goes;
+  - the window can't be closed halfway, but closes once it's done.
+- **`tests/integration/test_word_index.py`, 2 more tests:** only an upgrade goes through `while_upgrading`, and the upgrade works on another thread.
+- **Each piece was broken on purpose.** All 8 breaks of the search and all 5 breaks of the window are caught. At first, "trusts today's Unicode" wasn't caught. That's how the 21 New Tai Lue signs were found, and the test now uses one.
+
+**Timed again with the real code,** on every search from "a" to "zz" with 8 suggestions:
+
+| Library | One letter: typical / slowest | Two letters: typical / slowest |
+|---|---:|---:|
+| UK list only | **7 / 8 ms** (was 40 / 58) | **5 / 13 ms** (was 22 / 39) |
+| UK + France | **10 / 14 ms** (was 85 / 135) | **8 / 15 ms** (was 50 / 90) |
+| UK + nine regions, as UK | **14 / 20 ms** (was 277 / 428) | **9 / 36 ms** (was 153 / 349) |
+| …as France | 14 / 23 ms | 10 / 32 ms |
+| …as Brazil | 12 / 17 ms | 8 / 30 ms |
+
+- **The same list as checking every name in all 3,510 searches.** Here that means the same species, the same order, the same counts of your sightings and the same names shown.
+- **The word index was needed in about 500 of the 702 searches.** The top species alone answered every one-letter search and common starts like "ro".
+- **`scripts/benchmark.py`** has a new row, "Species search, 1-2 letters (slowest)", with the spec's 200 ms target. On the UK + France library it took 17 ms, and every other target passed too.
+- **Thicket's own start-up** (`app.open_data`) on a copy of the UK + France library from 1.15.0:
+  - the upgrade took 6.7 s;
+  - the window appeared, and its bar kept moving;
+  - Thicket never paused for more than 77 ms;
+  - afterwards the data file was version 11 and the search worked.

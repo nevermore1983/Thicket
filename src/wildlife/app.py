@@ -109,17 +109,18 @@ def open_data(paths: DataPaths) -> tuple[AppContext, RestoreOutcome | None] | No
     the data can't be opened, you're told why and offered the latest backup; choosing it
     restores it (keeping a safety copy) and tries again. None if Thicket can't start."""
     from wildlife.data.restore import apply_pending_restore
+    from wildlife.ui.upgrading import run_while_showing  # "Updating your data..."
 
     restored = apply_pending_restore(paths)
     try:
-        return AppContext.open(paths), restored
+        return AppContext.open(paths, run_while_showing), restored
     except WildlifeError as exc:
         log.exception("Could not open data")
         if not _startup_failed(exc.user_message, paths):
             return None
     restored = apply_pending_restore(paths)  # the latest backup, chosen just now
     try:
-        return AppContext.open(paths), restored
+        return AppContext.open(paths, run_while_showing), restored
     except WildlifeError as again:
         log.exception("Could not open the restored data either")
         _startup_failed(again.user_message, paths, offer_restore=False)

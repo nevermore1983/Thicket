@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 
@@ -60,6 +61,23 @@ _SPACELESS = re.compile(
 )
 
 
+# A short search matches a name, or a word in it, that starts with the text: "ro" finds
+# Robin and Red Robin
+WORD_START = (
+    "(n.name LIKE :q || '%' OR n.name LIKE '% ' || :q || '%' OR n.name LIKE '%-' || :q || '%')"
+)
+# How many of your region's most recorded species a short search looks at first (docs/34)
+TOP_SPECIES = 1000
+# Those species and yours. Listed as they come (UNION ALL: a species in both is just
+# looked at twice), so SQLite takes them straight from the index on priority.
+TOP_SOURCE = """(SELECT id AS tid FROM taxon WHERE priority >= :top
+                 UNION ALL SELECT DISTINCT taxon_id FROM sighting WHERE deleted_at IS NULL) c
+                CROSS JOIN taxon_name n ON n.taxon_id = c.tid"""
+# The names with a word starting with the text, from the word index (migration 0011).
+# CROSS JOIN: from the index to the names, never every name to the index.
+WORDS_SOURCE = "taxon_name_words w CROSS JOIN taxon_name n ON n.id = w.rowid"
+
+
 def search(conn: sqlite3.Connection, text: str, limit: int = 20) -> list[TaxonMatch]:
     """Ranked suggestions: species you've recorded first, then best name match,
     then commonly recorded groups, then shorter names. Each with its other name
@@ -68,20 +86,57 @@ def search(conn: sqlite3.Connection, text: str, limit: int = 20) -> list[TaxonMa
     if not text:
         return []
     anywhere = len(text) < 3 and bool(_SPACELESS.search(text))
+    params = {
+        "q": text,
+        "fts": '"' + text.replace('"', '""') + '"',
+        "words": f'"{text}"*',
+        "limit": limit,
+        "anywhere": anywhere,
+    }
     if len(text) >= 3:
-        source = "taxon_name_fts f JOIN taxon_name n ON n.id = f.rowid"
-        where = "taxon_name_fts MATCH :fts"
+        rows = ranked(
+            conn,
+            "taxon_name_fts f JOIN taxon_name n ON n.id = f.rowid",
+            "taxon_name_fts MATCH :fts",
+            params,
+        )
     elif anywhere:  # no spaces to find a word's start by: anywhere in the name
-        source = "taxon_name n"
-        where = "instr(n.name, :q) > 0"
-    else:  # the trigram index needs 3+ letters; short queries match name/word starts
-        source = "taxon_name n"
-        where = "(n.name LIKE :q || '%' OR n.name LIKE '% ' || :q || '%' OR n.name LIKE '%-' || :q || '%')"
-    sql = f"""
+        rows = ranked(conn, "taxon_name n", "instr(n.name, :q) > 0", params)
+    elif all(unicodedata.ucd_3_2_0.category(c)[0] in "LN" for c in text):
+        # Only letters and digits: the word index splits names into words at anything
+        # else. It judges by Unicode 6.1, where 21 of today's letters (New Tai Lue vowel
+        # signs) weren't letters yet, so the test is Python's copy of Unicode 3.2, which
+        # has none of them (tests/integration/test_short_search.py checks every letter).
+        rows = _short(conn, params)
+    else:  # with punctuation ("o'"; in LIKE "_" is any letter): every name, as before
+        rows = ranked(conn, "taxon_name n", WORD_START, params)
+    others = other_names(conn, (r["id"] for r in rows))
+    return [TaxonMatch(_taxon(r), r["uses"], r["matched"], others.get(r["id"])) for r in rows]
+
+
+def _short(conn: sqlite3.Connection, params: dict) -> list[sqlite3.Row]:
+    """A search of one or two letters, without checking every name (docs/34). First your
+    species and the region's most recorded: if they give a full list of good matches,
+    every other species would rank below all of them, so the list is the same as if every
+    name had been checked. Else the names the word index finds, checked as before."""
+    row = conn.execute(
+        "SELECT priority FROM taxon ORDER BY priority DESC LIMIT 1 OFFSET ?", (TOP_SPECIES - 1,)
+    ).fetchone()
+    top = max(row[0] if row else 1, 1)  # never everything: 0 is "not recorded in your region"
+    rows = ranked(conn, TOP_SOURCE, WORD_START, params | {"top": top})
+    if len(rows) == params["limit"] and all(r["uses"] or r["match_rank"] <= 2 for r in rows):
+        return rows
+    return ranked(conn, WORDS_SOURCE, f"taxon_name_words MATCH :words AND {WORD_START}", params)
+
+
+def ranked_sql(source: str, where: str) -> str:
+    """The query for the best :limit species among the names `source` gives that match
+    `where`, as search() ranks them."""
+    return f"""
         WITH hits AS (
             -- match quality: 0 main name starts with it, 1 a word of the main name or another
             -- name starts with it, 2 the main name contains it, 3 anything else (synonyms...)
-            SELECT n.taxon_id, n.name,
+            SELECT n.taxon_id, n.name, n.id AS name_id,
                    CASE WHEN n.name LIKE :q || '%' AND n.name IN (t.common_name, t.scientific_name) THEN 0
                         WHEN n.name LIKE :q || '%' AND n.kind = 'common' THEN 1
                         WHEN (n.name LIKE '% ' || :q || '%' OR n.name LIKE '%-' || :q || '%')
@@ -89,13 +144,18 @@ def search(conn: sqlite3.Connection, text: str, limit: int = 20) -> list[TaxonMa
                         WHEN n.name IN (t.common_name, t.scientific_name) THEN 2
                         -- inside a local name written without spaces: as good as a word
                         WHEN :anywhere AND n.kind = 'common' THEN 2
-                        ELSE 3 END AS match_rank
+                        ELSE 3 END AS match_rank,
+                   CASE WHEN n.name = t.common_name THEN 0
+                        WHEN n.name = t.scientific_name THEN 1 ELSE 2 END AS own
             FROM {source}
             JOIN taxon t ON t.id = n.taxon_id
             WHERE {where}
         ),
         best AS (
-            SELECT taxon_id, MIN(match_rank) AS match_rank, name
+            -- Each species' best match. Of equally good ones: its common name, then its
+            -- scientific name, then the name added first. (MIN picks the row, so `name` is
+            -- the one it picked.)
+            SELECT taxon_id, MIN((match_rank << 42) | (own << 40) | name_id) >> 42 AS match_rank, name
             FROM hits GROUP BY taxon_id
         ),
         usage AS (
@@ -108,20 +168,16 @@ def search(conn: sqlite3.Connection, text: str, limit: int = 20) -> list[TaxonMa
         LEFT JOIN usage u ON u.taxon_id = t.id
         WHERE t.is_hidden = 0
         -- Your species first; then good matches (0-2) by how commonly recorded they are,
-        -- then weaker matches; ties go to the closer match and the shorter name.
+        -- then weaker matches; ties go to the closer match, the shorter name and then the
+        -- species added first, so the same search always gives the same list.
         ORDER BY (u.n IS NULL), u.n DESC, (b.match_rank > 2), t.priority DESC, b.match_rank,
-                 (t.common_name IS NULL), length(COALESCE(t.common_name, t.scientific_name))
+                 (t.common_name IS NULL), length(COALESCE(t.common_name, t.scientific_name)), t.id
         LIMIT :limit
     """
-    params = {
-        "q": text,
-        "fts": '"' + text.replace('"', '""') + '"',
-        "limit": limit,
-        "anywhere": anywhere,
-    }
-    rows = conn.execute(sql, params).fetchall()
-    others = other_names(conn, (r["id"] for r in rows))
-    return [TaxonMatch(_taxon(r), r["uses"], r["matched"], others.get(r["id"])) for r in rows]
+
+
+def ranked(conn: sqlite3.Connection, source: str, where: str, params: dict) -> list[sqlite3.Row]:
+    return conn.execute(ranked_sql(source, where), params).fetchall()
 
 
 # --- catalogue install / update ----------------------------------------------

@@ -6,9 +6,11 @@ import copy
 import itertools
 import sqlite3
 import string
+import threading
 from datetime import UTC, datetime
 
 from helpers import FRANCE_PACK, MINI_CATALOGUE, TODAY, US_PACK, taxon_id
+from wildlife.config.paths import DataPaths
 from wildlife.context import AppContext
 from wildlife.data import backup_parts, migrate, snapshot
 from wildlife.data.repositories import taxa as taxa_repo
@@ -157,6 +159,47 @@ def test_upgrading_a_library_from_1_15_makes_both_indexes(paths):
     assert "taxon_priority" in names_in(paths.database)
     (safety,) = paths.internal_backups.iterdir()
     assert safety.name.endswith("before-upgrade-v10-to-v11.db")
+
+
+def test_only_an_upgrade_goes_through_while_upgrading(paths, tmp_path):
+    """Thicket shows "Updating your data…" through `while_upgrading` (ui/upgrading.py):
+    for an upgrade, but not for a new data file or one that's up to date."""
+    calls = []
+
+    def while_upgrading(work):
+        calls.append(work)
+        return work()
+
+    made_by_1_15(paths.database)
+    AppContext.open(paths, while_upgrading).close()  # upgraded
+    AppContext.open(paths, while_upgrading).close()  # up to date
+    AppContext.open(DataPaths(tmp_path / "new"), while_upgrading).close()
+    assert len(calls) == 1
+
+
+def test_the_upgrade_can_run_on_another_thread(paths):
+    """As Thicket runs it, so the window keeps drawing: on a connection of its own."""
+    made_by_1_15(paths.database)
+
+    def on_another_thread(work):
+        result = []
+        thread = threading.Thread(target=lambda: result.append(work()))
+        thread.start()
+        thread.join()
+        return result[0]
+
+    ctx = AppContext.open(paths, on_another_thread)
+    try:
+        ctx.set_today(TODAY)
+        assert ctx.schema_version == 11
+        with ctx.db.connection() as conn:
+            in_step(conn)
+            assert "Robin" in by_index(conn, "ro")
+        assert [s.display_name for s in ctx.sightings.page(SightingFilter())] == ["Robin"]
+        assert ctx.catalogue.search("ro", 8)[0].matched_name == "Robin"  # yours, first
+        assert len(list(paths.internal_backups.glob("*before-upgrade-v10-to-v11*"))) == 1
+    finally:
+        ctx.close()
 
 
 def test_a_backup_made_by_1_15_restores_and_upgrades(ctx, paths):

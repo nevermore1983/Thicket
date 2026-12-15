@@ -9,12 +9,13 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from wildlife.config.paths import DataPaths
 from wildlife.data import snapshot
-from wildlife.data.db import Database, is_temporary
-from wildlife.data.migrate import migrate
+from wildlife.data.db import Database, connect, is_temporary
+from wildlife.data.migrate import available_migrations, current_version, migrate
 from wildlife.domain.errors import DatabaseError
 from wildlife.services.backup import BackupService
 from wildlife.services.calendar import CalendarService
@@ -40,6 +41,8 @@ from wildlife.services.wildlife_import import WildlifeImporter
 
 log = logging.getLogger(__name__)
 DAMAGED = "Your Thicket data file looks damaged. You can restore it from a backup."
+# Runs an upgrade's work, and returns what it returns (AppContext.open)
+Upgrader = Callable[[Callable[[], int]], int]
 UNREADABLE = (
     "Thicket couldn't read its data file just now. Another program (such as antivirus or "
     "a sync app) may be using it. Close Thicket, wait a moment and start it again. If it "
@@ -57,6 +60,36 @@ def quick_check(conn: sqlite3.Connection) -> None:
         raise DatabaseError(message, detail=str(exc)) from exc
     if check != "ok":
         raise DatabaseError(DAMAGED, detail=f"quick_check: {check}")
+
+
+def _upgrade(paths: DataPaths) -> int:
+    """Bring the data file up to date (migrate), on a connection of its own, so this can
+    run on any thread. No check of the whole file here: that waits until the window is
+    showing (check_data_file). Only an upgrade, which changes the file, checks first, and
+    makes a safety copy. Returns the data file's version."""
+    conn = connect(paths.database)
+    try:
+
+        def safety_copy(old: int, new: int) -> None:
+            quick_check(conn)
+            dest = paths.internal_backups / snapshot.timestamped_name(
+                f"before-upgrade-v{old}-to-v{new}"
+            )
+            snapshot.take_snapshot(conn, dest)
+            result = snapshot.verify(dest)
+            if not result.ok:
+                raise DatabaseError(
+                    "Couldn't make a safety copy before upgrading, so nothing was changed.",
+                    detail=str(result),
+                )
+            log.info("Safety copy before upgrade: %s", dest)
+
+        started = time.perf_counter()
+        version = migrate(conn, backup=safety_copy)
+        log.info("Data file at version %s (%.1f s)", version, time.perf_counter() - started)
+        return version
+    finally:
+        conn.close()
 
 
 @dataclass
@@ -133,7 +166,11 @@ class AppContext:
         self.spreadsheet._today = lambda: today
 
     @classmethod
-    def open(cls, paths: DataPaths) -> AppContext:
+    def open(cls, paths: DataPaths, while_upgrading: Upgrader = lambda work: work()) -> AppContext:
+        """Open the data folder. A data file from an earlier version of Thicket is upgraded
+        first, by `while_upgrading(work)`: it runs `work` and returns what that returns.
+        Thicket runs it in the background while a window says so (ui/upgrading.py), as it
+        can take a while; by default it just runs."""
         paths.ensure()
         try:
             db = Database(paths.database)
@@ -143,24 +180,15 @@ class AppContext:
             raise DatabaseError(message, detail=str(exc)) from exc
         try:
             with db.connection() as conn:
-                # No check of the whole file here: that waits until the window is showing
-                # (check_data_file). Only an upgrade, which changes the file, checks first.
+                stored = current_version(conn)
 
-                def safety_copy(old: int, new: int) -> None:
-                    quick_check(conn)
-                    dest = paths.internal_backups / snapshot.timestamped_name(
-                        f"before-upgrade-v{old}-to-v{new}"
-                    )
-                    snapshot.take_snapshot(conn, dest)
-                    result = snapshot.verify(dest)
-                    if not result.ok:
-                        raise DatabaseError(
-                            "Couldn't make a safety copy before upgrading, so nothing was changed.",
-                            detail=str(result),
-                        )
-                    log.info("Safety copy before upgrade: %s", dest)
+            def work() -> int:
+                return _upgrade(paths)
 
-                version = migrate(conn, backup=safety_copy)
+            # Not for a new data file (version 0), nor one that's up to date (or newer: then
+            # `work` says Thicket needs updating)
+            upgrading = 0 < stored < available_migrations()[-1].version
+            version = while_upgrading(work) if upgrading else work()
         except Exception:
             db.close()
             raise
