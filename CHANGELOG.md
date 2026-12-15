@@ -2,6 +2,18 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.16.0
+
+**Species suggestions after one or two letters are much faster.** As you type a species, Thicket suggests matches from the first letter. With one or two letters it used to read every name in your species lists, so each region you added made it slower: with nine regions, typing "a" froze the window for about a third of a second at every keystroke. Now it looks at your own species and your region's most recorded ones first, and a new index of the start of every word finds the rest. A one-letter search takes about 7 ms with the UK list (it was 40 ms), and about 15 ms with nine regions (it was 280 ms).
+
+- **The same suggestions as before,** in the same order. The new search was checked against the old one on every search from "a" to "zz", in test libraries with one, two and ten regions.
+- **Everywhere species are suggested:** the species box when you add or edit a sighting, change several sightings' species or match species in an import, and the main search box (Ctrl+K).
+- **A one-time update when 1.16.0 first starts.** Thicket builds the new index, after the usual safety copy of your data. It takes a few seconds with the UK list, and about 20 seconds with nine regions. Your data file grows by about 5%, and adding a region takes about a fifth longer.
+
+Also:
+
+- **Thicket says when it's updating your data.** Until now no window appeared while Thicket updated your data for a new version, so a long update could look as if it hadn't started. Now a small **Updating your data…** window shows whenever it takes more than half a second.
+
 ## 1.15.0
 
 **A map of the whole world, offline.** When online maps are off in Settings, or the internet is down, the map's background used to be a rough outline of Britain and Ireland. Anywhere else, your sightings sat on an empty background. Now it's a plain map of the whole world: land, large lakes, coasts and country borders, with disputed borders dashed. It's built into Thicket from Natural Earth's free maps, and follows the light and dark themes.

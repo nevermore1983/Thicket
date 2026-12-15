@@ -55,8 +55,21 @@
     <div class="wrap prose-layout prose-only">
       <div class="prose">
         <!-- changelog:start -->
+        <section id="v1-16-0">
+          <h2>1.16.0 <span class="version-tag">Latest</span></h2>
+          <p><strong>Species suggestions after one or two letters are much faster.</strong> As you type a species, Thicket suggests matches from the first letter. With one or two letters it used to read every name in your species lists, so each region you added made it slower: with nine regions, typing "a" froze the window for about a third of a second at every keystroke. Now it looks at your own species and your region's most recorded ones first, and a new index of the start of every word finds the rest. A one-letter search takes about 7 ms with the UK list (it was 40 ms), and about 15 ms with nine regions (it was 280 ms).</p>
+          <ul>
+            <li><strong>The same suggestions as before,</strong> in the same order. The new search was checked against the old one on every search from "a" to "zz", in test libraries with one, two and ten regions.</li>
+            <li><strong>Everywhere species are suggested:</strong> the species box when you add or edit a sighting, change several sightings' species or match species in an import, and the main search box (Ctrl+K).</li>
+            <li><strong>A one-time update when 1.16.0 first starts.</strong> Thicket builds the new index, after the usual safety copy of your data. It takes a few seconds with the UK list, and about 20 seconds with nine regions. Your data file grows by about 5%, and adding a region takes about a fifth longer.</li>
+          </ul>
+          <p>Also:</p>
+          <ul>
+            <li><strong>Thicket says when it's updating your data.</strong> Until now no window appeared while Thicket updated your data for a new version, so a long update could look as if it hadn't started. Now a small <strong>Updating your data…</strong> window shows whenever it takes more than half a second.</li>
+          </ul>
+        </section>
         <section id="v1-15-0">
-          <h2>1.15.0 <span class="version-tag">Latest</span></h2>
+          <h2>1.15.0</h2>
           <p><strong>A map of the whole world, offline.</strong> When online maps are off in Settings, or the internet is down, the map's background used to be a rough outline of Britain and Ireland. Anywhere else, your sightings sat on an empty background. Now it's a plain map of the whole world: land, large lakes, coasts and country borders, with disputed borders dashed. It's built into Thicket from Natural Earth's free maps, and follows the light and dark themes.</p>
           <ul>
             <li><strong>More detail as you zoom in.</strong> Continents are drawn from a lighter map, and countries and counties from a finer one. It's still a plain map, with no roads, towns or place names: the online maps keep those.</li>
