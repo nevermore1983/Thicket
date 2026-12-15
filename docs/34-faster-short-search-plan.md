@@ -241,3 +241,14 @@ After the upgrade, adding France took 22.6 s, and the word index still matched e
   - the window appeared, and its bar kept moving;
   - Thicket never paused for more than 77 ms;
   - afterwards the data file was version 11 and the search worked.
+
+## 11. Step 3: words and release (15 December)
+
+- **docs/03** describes:
+  - the word-start index beside the trigram index;
+  - how a short search uses the top species and then the word index;
+  - the upgrade running in the background behind "Updating your data…";
+  - `ui/upgrading.py` among the modules.
+- **The website's help page** says, under Upgrading, that a new version sometimes updates your data at its first start, and what the window means. No other page describes the search or upgrades.
+- **The changelog** has 1.16.0: the faster suggestions, what the one-time update costs, and the new window. Its web page is rebuilt from it.
+- **Version 1.16.0** in pyproject.toml, uv.lock, `wildlife/__init__.py` and the README.

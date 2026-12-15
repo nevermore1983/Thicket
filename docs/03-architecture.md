@@ -120,6 +120,7 @@ src/wildlife/
 │  ├─ qt_events.py          bridges EventHub → Qt signals (thread-safe)
 │  ├─ workers.py            run a function in the background, get the result as a signal
 │  ├─ error_handler.py      global exception hook → friendly dialog + log
+│  ├─ upgrading.py          "Updating your data…" while an upgrade runs in the background
 │  ├─ theme/                tokens.py · stylesheet.py · icons.py (+ icons/*.svg)
 │  ├─ components/           Card, StatTile, EmptyState, Toast, SearchField, FilterBar,
 │  │                        SpeciesPicker, PlacePicker, CoordinateField, PhotoStrip, …
@@ -161,7 +162,8 @@ The full schema with comments is in [`0001_initial.sql`](../src/wildlife/data/mi
              category ◄── category_rule
                  ▲
                  │ category_id
-   taxon ◄───────┘          taxon_name ──► taxon_name_fts (search index)
+   taxon ◄───────┘          taxon_name ──► taxon_name_fts (search index, 3+ letters)
+                                       └─► taxon_name_words (word starts, 1–2 letters)
    ▲  ▲ parent_id / species_id (self-references)
    │
    │ taxon_id
@@ -201,7 +203,8 @@ The full schema with comments is in [`0001_initial.sql`](../src/wildlife/data/mi
 | **Places can't be deleted while used** (foreign key) | Enforced by the database itself, which pushes the UI towards "Archive" or "Merge". |
 | **`setting` stores only changed values, as JSON** | Defaults live in one place (Python). Settings travel with backups. |
 | **`sighting_v` view** | One definition of "a live sighting with its species and effective location", reused by every query. SQLite folds the view into each query, so it costs nothing (indexes were still used in the tests). |
-| **Trigram full-text search** with `remove_diacritics` | "finch" finds Goldfinch and Chaffinch. Accents don't matter. 3+ letters use the index; 1–2 letters use a fast prefix match. |
+| **Trigram full-text search** with `remove_diacritics` | "finch" finds Goldfinch and Chaffinch. Accents don't matter. 3+ letters use the index. |
+| **1–2 letters: the top species first, then a word-start index** (docs/34) | A short search matches names where a word starts with the text. It first looks at your species and the region's 1,000 most recorded: if they give a full list of good matches, nothing else could rank higher. Otherwise a second FTS5 index of word starts (`taxon_name_words`) finds the names to check. With nine regions, one letter takes about 15 ms instead of 0.3 s, with exactly the same suggestions. |
 | **Time checked as `HH:MM` and `< '24:00'`** | The stress test showed SQLite otherwise accepts `24:00` |
 
 ### 4.3 Rules written once, in SQL
@@ -258,6 +261,7 @@ class SightingFilter:
 3. Run each script as **one atomic transaction** that also sets the new `user_version`.
 4. Run `PRAGMA foreign_key_check` and `quick_check`. If anything fails, the app shows a clear message and offers to restore the pre-migration backup.
 5. Tests check that **every** past version upgrades cleanly to the latest.
+6. **The upgrade runs on a background thread,** on a connection of its own. If it takes more than half a second, a small **"Updating your data…"** window shows until it's done (`ui/upgrading.py`, docs/34). Thicket keeps responding meanwhile: building an index for many species lists can take 20 s or more, safety copy included.
 
 The spike proved that a broken migration leaves **no** half-applied changes and the version number untouched.
 
