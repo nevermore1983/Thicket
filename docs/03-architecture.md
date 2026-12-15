@@ -206,6 +206,7 @@ The full schema with comments is in [`0001_initial.sql`](../src/wildlife/data/mi
 | **Trigram full-text search** with `remove_diacritics` | "finch" finds Goldfinch and Chaffinch. Accents don't matter. 3+ letters use the index. |
 | **1–2 letters: the top species first, then a word-start index** (docs/34) | A short search matches names where a word starts with the text. It first looks at your species and the region's 1,000 most recorded: if they give a full list of good matches, nothing else could rank higher. Otherwise a second FTS5 index of word starts (`taxon_name_words`) finds the names to check. With nine regions, one letter takes about 15 ms instead of 0.3 s, with exactly the same suggestions. |
 | **Time checked as `HH:MM` and `< '24:00'`** | The stress test showed SQLite otherwise accepts `24:00` |
+| **One row per name and species; the first species list to add a name owns it** (`taxon_name.pack`, docs/35) | France's and Belgium's packs can both have "Black Redstart", but search needs it once. Updating a list changes only the names of the species it contains: a species left out of the new version keeps its names. A name the update drops is handed to another region that shows it, kept if it's the species' scientific name, and otherwise removed. Names an update removed before 1.16.1 are given back once at start-up (`give_back_names`). |
 
 ### 4.3 Rules written once, in SQL
 
@@ -372,6 +373,8 @@ Restoring a `.backup` copies its species copy and puts the backup's own tables i
 ```
 Records refer to each other by `uuid`. Species are referenced by UKSI key, with scientific name as a fallback, so an export can be imported into a library whose catalogue version is different.
 
+An outing made from an eBird checklist carries `source` (`"ebird"`) and `source_id` (the checklist's id), from 1.16.1; both are empty for outings you made yourself. On import, an outing whose checklist this library already has (outside the recycle bin) isn't added again: its sightings join the one that's there. Older exports, without these fields, import as before, and older versions ignore them, so `format_version` stays 1.
+
 **Full archive (.zip):** `wildlife-export.json` + `photos/` + `README.txt` explaining every file.
 
 **Darwin Core CSV** (international biodiversity standard, accepted by iRecord, GBIF and NBN):
@@ -404,7 +407,8 @@ Records refer to each other by `uuid`. Species are referenced by UKSI key, with 
 |---|---|
 | Quick queries (< ~50 ms): picker, lists, calendar, dashboard | Statistics page, map data, photo import, thumbnails, backups, export/import, catalogue install, network calls |
 
-- `ui/workers.py` provides one helper: *run this function in the background, then call me back on the UI thread with the result or the error*. Every background task uses it, so there's one pattern to learn.
+- `ui/workers.py` provides one helper: *run this function in the background, then call me back on the UI thread with the result or the error*. Every background task uses it, so there's one pattern to learn. A task started by a window passes `owner=window`: if the window has been closed and freed by the time the answer arrives, the answer is dropped (and logged) instead of reaching a window that no longer exists.
+- A window Thicket waits on (`dialog.exec()`, `menu.exec()`) is opened inside `with freed_after(window)` (`ui/components/common.py`), which frees it once closed. Otherwise its parent keeps it in memory until Thicket closes. A test in `tests/unit/test_code_hygiene.py` checks every `exec()` (docs/35).
 - Each worker thread gets its **own** database connection (section 4.5).
 - Services publish change events from any thread. `ui/qt_events.py` turns them into Qt signals, and Qt delivers them safely to the UI thread.
 

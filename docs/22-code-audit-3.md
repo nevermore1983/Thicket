@@ -2,7 +2,7 @@
 
 **Date:** 11 November 2026
 **Scope:** everything new in 1.5.0 (your own species, the feedback links, eBird checklists as outings, Choose on map for places, the split of the three biggest files), then the app as a whole: speed, accessibility, libraries and the GitHub side.
-**Status:** all six bugs (A1–A6) and improvements B1–B4 **fixed in version 1.5.1**. B5 is left for later. 680 tests pass (666 before).
+**Status:** all six bugs (A1–A6) and improvements B1–B4 **fixed in version 1.5.1**. B5, and the three items still open from audit 2 (section 4), were **fixed in version 1.16.1** (docs/35-tidy-up-plan.md). 680 tests pass (666 before).
 
 **How it was done:**
 - I read the new code line by line.
@@ -31,7 +31,7 @@
 | B2 | Yes | **The import check page doesn't mention outings.** Before an eBird import it could say "and 12 outings, one per checklist". |
 | B3 | Yes | **Outings made from checklists are all titled with just the location's name**, so twenty visits to one reserve read the same wherever the title shows without its date. Leaving the title empty when the place is one of yours gives "Rainham Marshes · Sun 12 Oct 2026". The outing could also link to its checklist on eBird, as sightings do. |
 | B4 | Yes | **Two libraries have newer versions:** Pillow 12.3 → 13.0 and rawpy 0.27 → 0.28. Both read image files, where fixes matter most. Needs a full test run and a build, as Pillow 13 is a major version. |
-| B5 | Later | **A Thicket export doesn't carry which eBird checklist an outing came from.** It only matters if you move to a new PC by export rather than by backup and then import eBird again; backups keep it. |
+| B5 | Fixed in 1.16.1 | **A Thicket export doesn't carry which eBird checklist an outing came from.** It only matters if you move to a new PC by export rather than by backup and then import eBird again; backups keep it. Exports now carry it, and importing one joins the outing this library already has for that checklist. |
 
 ## 3. Checked and fine
 
@@ -46,9 +46,11 @@
 
 ## 4. Still open from audit 2 (unchanged, minor)
 
-- A name shared by two packs can drop out of search if the first pack's update removes it.
-- The "Add a US state" and recycle bin windows are kept hidden until Settings is redrawn.
-- Pack addresses in the manifest aren't limited to Thicket's own releases (each pack's checksum is checked).
+All three were fixed in version 1.16.1; see docs/21-code-audit-2.md, section 5, for what changed and how the first two turned out different.
+
+- A name shared by two packs can drop out of search if the first pack's update removes it. **Fixed in 1.16.1.**
+- The "Add a US state" and recycle bin windows are kept hidden until Settings is redrawn. **Fixed in 1.16.1.**
+- Pack addresses in the manifest aren't limited to Thicket's own releases (each pack's checksum is checked). **Fixed in 1.16.1.**
 
 ## 5. The fixes (version 1.5.1)
 

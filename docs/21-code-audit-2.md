@@ -2,7 +2,7 @@
 
 **Date:** 25 October 2026
 **Scope:** everything since the first audit (docs/15-code-audit.md, versions 1.0.1 and 1.0.2): regions and species packs, the rename, Choose on map, the eBird import, the GitHub workflows and the build and website scripts. Then a sweep of all 25,100 lines in `src/` for the usual kinds of bug.
-**Status:** every bug (A1–A5) and improvements B1–B3 **fixed**, for version 1.4.2. 650 tests pass (644 before), lint is clean, and the test run reports no warnings.
+**Status:** every bug (A1–A5) and improvements B1–B3 **fixed**, for version 1.4.2. 650 tests pass (644 before), lint is clean, and the test run reports no warnings. The three minor items in section 5 were **fixed in version 1.16.1** (docs/35-tidy-up-plan.md).
 
 **How it was done:**
 - I read the new and changed code line by line, layer by layer: database and migrations, services, screens, the map page and the workflows.
@@ -76,7 +76,12 @@ New tests:
 
 ## 5. Not fixed (minor, noted for later)
 
+All three were fixed in version 1.16.1 (docs/35-tidy-up-plan.md). Checking them again then, two turned out different from what this audit said.
+
 - **Shared names between packs:** if a UK list update drops a name that a US pack also has, that name stays out of search until the US pack is next updated. Packs share one row per name, and the first pack to add a name owns it. The effect is tiny, and fixing it needs a different way of recording which pack added which name.
+  - **Fixed in 1.16.1, and it was bigger than this:** a species that a pack update left out lost *all* its names, so typing its name no longer found it. An update now changes only the names of the species it contains, and a name another region shows is handed over to that region. Names already lost are given back once.
 - **Small leaks:** the "Add a US state" and recycle bin windows are kept (hidden) after closing, until Settings is redrawn. That's harmless, and it means a late answer from the internet never reaches a deleted window.
+  - **Fixed in 1.16.1, and different from this:** the recycle bin was already freed. Add a region, Add photos to a sighting and the pop-up menus were kept, one per opening, until Thicket closed. Every window Thicket waits on is now freed when it closes, and a late answer from the internet is dropped.
 - **Pack addresses:** the manifest's pack addresses aren't limited to Thicket's own GitHub releases. The manifest comes from Thicket's own release over HTTPS, and it also gives each pack's checksum, so a limit there would add little.
-- **Idea:** the place editor could have "Choose on map" too.
+  - **Fixed in 1.16.1:** a pack is offered only if its address is a release file of Thicket's GitHub account.
+- **Idea:** the place editor could have "Choose on map" too. (Done in 1.5.0.)
