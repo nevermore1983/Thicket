@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from wildlife.domain.models import Taxon
 from wildlife.services.species_catalogue import SpeciesCatalogue
+from wildlife.ui.components.common import freed_after
 from wildlife.ui.components.visuals import swatch
 from wildlife.ui.theme.icons import icon
 from wildlife.ui.theme.manager import ThemeManager
@@ -199,11 +200,8 @@ class SpeciesPicker(QWidget):
         from wildlife.ui.own_species import AddSpeciesDialog
 
         self.list.hide()
-        dialog = AddSpeciesDialog(self._catalogue, typed, self.window())
-        try:
+        with freed_after(AddSpeciesDialog(self._catalogue, typed, self.window())) as dialog:
             return dialog.taxon if dialog.exec() else None
-        finally:
-            dialog.deleteLater()
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         if obj is self.edit and event.type() == QEvent.Type.KeyPress and self.list.isVisible():

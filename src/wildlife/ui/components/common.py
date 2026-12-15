@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 
 import shiboken6
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
@@ -34,6 +35,28 @@ def clear_layout(layout) -> None:
         if (w := item.widget()) is not None:
             w.hide()
             w.deleteLater()
+
+
+@contextmanager
+def freed_after[W: QWidget](window: W) -> Iterator[W]:
+    """A window Thicket opens and waits on (a dialog, a pop-up menu), freed once it's
+    done with (docs/35-tidy-up-plan.md, section 2):
+
+        with freed_after(RecycleBinDialog(ctx, self)) as dialog:
+            dialog.exec()
+            ...read what was chosen...
+
+    Qt keeps a window for as long as its parent lives, and the parent is usually a page,
+    kept until Thicket closes, so each opening would leave one more behind. Qt for
+    Python frees some sooner, but not a menu, or a window that refers to itself.
+    deleteLater() frees it once Qt is back in its event loop, so it can still be read
+    inside the `with`. A background job that reports to the window should name it as
+    run_in_background's `owner`: an answer arriving after it's freed is then dropped.
+    (tests/unit/test_code_hygiene.py checks that every exec() goes through here.)"""
+    try:
+        yield window
+    finally:
+        window.deleteLater()
 
 
 def follow_theme(theme: ThemeManager, widget: QWidget, paint: Callable[[], None]) -> None:

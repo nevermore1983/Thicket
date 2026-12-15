@@ -40,7 +40,13 @@ from wildlife.ui.components.charts import (
     Series,
     StepLineChart,
 )
-from wildlife.ui.components.common import EmptyState, Segmented, button, clear_layout
+from wildlife.ui.components.common import (
+    EmptyState,
+    Segmented,
+    button,
+    clear_layout,
+    freed_after,
+)
 from wildlife.ui.components.filter_bar import FilterBar
 from wildlife.ui.components.rows import StatTile
 from wildlife.ui.components.visuals import plural, swatch
@@ -601,9 +607,10 @@ class StatisticsPage(QWidget):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
-        if dialog.exec():
-            return start.date().toPython(), end.date().toPython()
-        return None
+        with freed_after(dialog):
+            if dialog.exec():
+                return start.date().toPython(), end.date().toPython()
+            return None
 
     def set_period(self, period: Period) -> None:
         self.period = period

@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from wildlife.domain.errors import ValidationError, WildlifeError
 from wildlife.domain.models import Taxon
 from wildlife.services.species_catalogue import SpeciesCatalogue
+from wildlife.ui.components.common import freed_after
 
 # Two or more words, the first capitalised and the rest lower case: a scientific name
 _LOOKS_SCIENTIFIC = re.compile(r"^[A-Z][a-z]+(?: [a-z][a-z.-]+)+$")
@@ -202,13 +203,11 @@ class OwnSpeciesDialog(QDialog):
         chosen = self._chosen()
         if chosen is None:
             return
-        form = AddSpeciesDialog(self.catalogue, "", self, editing=chosen[0])
-        try:
-            if form.exec() and form.taxon is not None:
-                self.changed = True
-                self._fill(select=form.taxon.id)
-        finally:
-            form.deleteLater()
+        with freed_after(AddSpeciesDialog(self.catalogue, "", self, editing=chosen[0])) as form:
+            taxon = form.taxon if form.exec() else None
+        if taxon is not None:
+            self.changed = True
+            self._fill(select=taxon.id)
 
     def _remove(self) -> None:
         chosen = self._chosen()

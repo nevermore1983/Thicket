@@ -645,6 +645,10 @@ def _outing_json(o) -> dict:
         "visibility",
         "is_complete_list",
         "notes",
+        # An eBird checklist's outing: where it came from, so a later eBird import uses
+        # it after a move to a new PC by export (docs/35-tidy-up-plan.md, section 4)
+        "source",
+        "source_id",
         "created_at",
     ) | {"place": o["place_uuid"]}
 

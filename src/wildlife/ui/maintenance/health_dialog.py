@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from wildlife.context import AppContext
 from wildlife.services.health import OK, PROBLEM, Finding, HealthReport
-from wildlife.ui.components.common import button, clear_layout
+from wildlife.ui.components.common import button, clear_layout, freed_after
 from wildlife.ui.theme.icons import pixmap
 from wildlife.ui.theme.manager import ThemeManager
 from wildlife.ui.workers import run_in_background
@@ -66,9 +66,9 @@ class NameList(QLabel):
         self.setText("\n".join(shown + (["…"] if len(self.names) > SHOWN else [])))
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
-        menu = QMenu(self)
-        menu.addAction("Copy names", self.copy_all)
-        menu.exec(event.globalPos())
+        with freed_after(QMenu(self)) as menu:
+            menu.addAction("Copy names", self.copy_all)
+            menu.exec(event.globalPos())
 
     def copy_all(self) -> None:
         QApplication.clipboard().setText("\n".join(self.names))

@@ -32,7 +32,14 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.names import language_name, name_languages
 from wildlife.feedback import form_url
 from wildlife.services.import_history import SOURCE_NAMES
-from wildlife.ui.components.common import Callout, Page, PathLabel, Segmented, button
+from wildlife.ui.components.common import (
+    Callout,
+    Page,
+    PathLabel,
+    Segmented,
+    button,
+    freed_after,
+)
 from wildlife.ui.components.visuals import fmt_date, plural
 from wildlife.ui.regions import AddPackDialog, region_name
 from wildlife.ui.theme.manager import ThemeManager
@@ -497,10 +504,11 @@ class SettingsPage(QWidget):
             self.backup_requested.emit()
 
     def _open_bin(self) -> None:
-        dialog = RecycleBinDialog(self.ctx, self)
-        dialog.exec()
-        if dialog.restored:
-            self.toast.emit(f"Restored {plural(dialog.restored, 'sighting')}", None)
+        with freed_after(RecycleBinDialog(self.ctx, self)) as dialog:
+            dialog.exec()
+            restored = dialog.restored
+        if restored:
+            self.toast.emit(f"Restored {plural(restored, 'sighting')}", None)
         self.refresh()
 
     def _pack_credit(self) -> str:
@@ -606,13 +614,11 @@ class SettingsPage(QWidget):
     def _own_species(self) -> None:
         from wildlife.ui.own_species import OwnSpeciesDialog
 
-        dialog = OwnSpeciesDialog(self.ctx.catalogue, self)
-        try:
+        with freed_after(OwnSpeciesDialog(self.ctx.catalogue, self)) as dialog:
             dialog.exec()
-            if dialog.changed:
-                self.refresh()
-        finally:
-            dialog.deleteLater()
+            changed = dialog.changed
+        if changed:
+            self.refresh()
 
     def _choose_region(self, region: str) -> None:
         if region == self.ctx.catalogue.region():
@@ -624,10 +630,11 @@ class SettingsPage(QWidget):
         self.refresh()
 
     def _add_pack(self, region: str | None = None) -> None:
-        dialog = AddPackDialog(self.ctx, self, region)
-        if dialog.exec() and dialog.installed_region:
-            name = region_name(self.ctx, dialog.installed_region)
-            shown = self.ctx.catalogue.region() == dialog.installed_region
+        with freed_after(AddPackDialog(self.ctx, self, region)) as dialog:
+            added = dialog.installed_region if dialog.exec() else None
+        if added:
+            name = region_name(self.ctx, added)
+            shown = self.ctx.catalogue.region() == added
             self.toast.emit(
                 f"{name} added" + (": its names and suggestions are shown" if shown else ""), None
             )

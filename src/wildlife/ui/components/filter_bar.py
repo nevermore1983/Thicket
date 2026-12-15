@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from wildlife.context import AppContext
 from wildlife.domain.filters import SightingFilter
-from wildlife.ui.components.common import clear_layout
+from wildlife.ui.components.common import clear_layout, freed_after
 from wildlife.ui.components.visuals import MONTHS_LONG, fmt_date, swatch
 from wildlife.ui.theme.icons import icon
 from wildlife.ui.theme.manager import ThemeManager
@@ -198,7 +198,8 @@ class FilterBar(QWidget):
                     item.name,
                     lambda fid=item.id: self._delete_saved(fid),
                 )
-        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        with freed_after(menu):
+            menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def _delete_saved(self, filter_id: int) -> None:
         self.ctx.saved_filters.delete(filter_id)
@@ -241,7 +242,8 @@ class FilterBar(QWidget):
             action.setCheckable(True)
             action.setChecked(cat.id in self.filter.category_ids)
             action.toggled.connect(lambda on, cid=cat.id: self._toggle_category(cid, on))
-        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        with freed_after(menu):
+            menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def _toggle_category(self, category_id: int, on: bool) -> None:
         ids = set(self.filter.category_ids)
@@ -266,7 +268,8 @@ class FilterBar(QWidget):
             )
         menu.addSeparator()
         menu.addAction("Choose dates…", self._custom_dates)
-        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        with freed_after(menu):
+            menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def _custom_dates(self) -> None:
         today = self.ctx.sightings._today()
@@ -289,9 +292,11 @@ class FilterBar(QWidget):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
-        if dialog.exec():
+        with freed_after(dialog):
+            if not dialog.exec():
+                return
             a, b = start.date().toPython(), end.date().toPython()
-            self.set_filter(self.filter.with_(date_from=min(a, b), date_to=max(a, b)))
+        self.set_filter(self.filter.with_(date_from=min(a, b), date_to=max(a, b)))
 
     def _place_menu(self, anchor: QPushButton) -> None:
         menu = QMenu(self)
@@ -312,4 +317,5 @@ class FilterBar(QWidget):
             menu.addAction(
                 "Any place", lambda: self.set_filter(self.filter.with_(place_ids=frozenset()))
             )
-        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        with freed_after(menu):
+            menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))

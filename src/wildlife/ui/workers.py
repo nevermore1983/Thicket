@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
 log = logging.getLogger(__name__)
@@ -56,21 +57,36 @@ def run_in_background(
     on_done: Callable[[Any], None] | None = None,
     on_error: Callable[[BaseException], None] | None = None,
     on_progress: Callable[[str, float], None] | None = None,
+    owner: QObject | None = None,
 ) -> None:
     """Run `fn` on a worker thread. If `on_progress` is given, `fn` receives a
-    progress(step, fraction) callback as its only argument."""
+    progress(step, fraction) callback as its only argument.
+
+    `owner`: the window the answers are for. If it has been freed by the time an answer
+    arrives (closed while a list was still loading, say), the answer is dropped rather
+    than given to a window that's gone (docs/35-tidy-up-plan.md, section 2)."""
     task = _Task(fn, on_progress is not None)
     _alive.add(task)
 
+    def gone() -> bool:
+        return owner is not None and not shiboken6.isValid(owner)
+
     def finished(handler, value) -> None:
         _alive.discard(task)
-        if handler:
+        if gone():
+            problem = f": {value}" if isinstance(value, BaseException) else ""
+            log.info("A background task finished after its window closed%s", problem)
+        elif handler:
             handler(value)
         elif isinstance(value, BaseException):
             raise value  # goes to the global error handler
 
+    def progress(step: str, fraction: float) -> None:
+        if not gone():
+            on_progress(step, fraction)
+
     task.signals.done.connect(lambda r: finished(on_done, r))
     task.signals.failed.connect(lambda e: finished(on_error, e))
     if on_progress:
-        task.signals.progress.connect(on_progress)
+        task.signals.progress.connect(progress)
     QThreadPool.globalInstance().start(task)

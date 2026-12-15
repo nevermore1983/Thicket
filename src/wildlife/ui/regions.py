@@ -271,7 +271,9 @@ class AddPackDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         v.addWidget(self.buttons)
         self._update_buttons()
-        run_in_background(self.ctx.species_packs.offered, on_done=self._show, on_error=self._failed)
+        run_in_background(
+            self.ctx.species_packs.offered, on_done=self._show, on_error=self._failed, owner=self
+        )
 
     def _show(self, packs: list[Pack]) -> None:
         self._ready = f"{plural(len(packs), 'region')}. Choose one, then Download and add."
@@ -336,6 +338,7 @@ class AddPackDialog(QDialog):
             on_done=done,
             on_error=failed,
             on_progress=progress,
+            owner=self,
         )
 
     def reject(self) -> None:  # not while a pack is being installed: it finishes first

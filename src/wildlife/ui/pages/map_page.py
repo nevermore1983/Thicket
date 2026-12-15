@@ -31,7 +31,7 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import Category
 from wildlife.domain.regions import region
 from wildlife.services.map import SQUARE_SIZES, Bounds
-from wildlife.ui.components.common import Callout, EmptyState, Segmented, button
+from wildlife.ui.components.common import Callout, EmptyState, Segmented, button, freed_after
 from wildlife.ui.components.filter_bar import FilterBar
 from wildlife.ui.components.visuals import category_colours, plural
 from wildlife.ui.theme import icons
@@ -508,4 +508,5 @@ class MapPage(QWidget):
             "Copy position",
             lambda: QGuiApplication.clipboard().setText(f"{where} ({lat:.5f}, {lon:.5f})"),
         )
-        menu.exec(QCursor.pos())
+        with freed_after(menu):
+            menu.exec(QCursor.pos())

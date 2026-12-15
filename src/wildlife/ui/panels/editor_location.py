@@ -7,6 +7,7 @@ from wildlife.domain import geo
 from wildlife.domain.codes import (
     LocationMethod,
 )
+from wildlife.ui.components.common import freed_after
 
 
 class EditorLocation:
@@ -25,11 +26,10 @@ class EditorLocation:
 
         start, zoom = self._map_start()
         picker = MapPicker(self.ctx, self.theme, start, zoom, parent=self.window())
-        try:
-            if picker.exec() == MapPicker.DialogCode.Accepted and picker.position:
-                self.use_map_position(*picker.position)
-        finally:
-            picker.deleteLater()
+        with freed_after(picker):
+            position = picker.position if picker.exec() == MapPicker.DialogCode.Accepted else None
+        if position:
+            self.use_map_position(*position)
 
     def _map_start(self) -> tuple[tuple[float, float] | None, float]:
         """Where the map opens: the position in the box, else the chosen place."""

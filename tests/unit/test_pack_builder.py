@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from build_species_packs import (
+    DOWNLOADS,
     Candidate,
     choose_names,
     is_hybrid_cross,
@@ -815,3 +816,13 @@ def test_the_pacific_and_antarctica_are_cut_by_country_and_named_the_ioc_way():
         Candidate("Pacific Golden Plover", "IOC World Bird List"),
     ]
     assert choose_names(plover, True, ASIA_NAMES)[0] == "Pacific Golden Plover"
+
+
+def test_thicket_accepts_the_addresses_written_in_the_manifests():
+    """Thicket offers a pack only if its address is a release file of its GitHub account
+    (services/species_packs.RELEASE_FILE, docs/35): every region's, as written here."""
+    from wildlife.domain.regions import REGIONS
+    from wildlife.services.species_packs import RELEASE_FILE
+
+    for region in REGIONS:
+        assert RELEASE_FILE.fullmatch(f"{DOWNLOADS}/packs-2026-12-2/{region}.jsonl.gz"), region

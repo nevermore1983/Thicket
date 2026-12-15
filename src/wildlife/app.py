@@ -271,6 +271,7 @@ def _after_start(ctx: AppContext, theme, window, restored=None) -> None:
 def _start_jobs(ctx: AppContext, theme, window) -> None:
     """Once the data file has passed its check: install the species list if needed, empty
     the recycle bins of old items, remove old safety copies, and back up if one is due."""
+    from wildlife.ui.components.common import freed_after
     from wildlife.ui.dialogs import FirstRunDialog
 
     if ctx.catalogue.needs_install():
@@ -278,7 +279,8 @@ def _start_jobs(ctx: AppContext, theme, window) -> None:
 
         updating = ctx.catalogue.installed_version() is not None
         country = None if updating else windows_country()  # for the region page only
-        FirstRunDialog(ctx, theme, updating=updating, country=country).exec()
+        with freed_after(FirstRunDialog(ctx, theme, updating=updating, country=country)) as first:
+            first.exec()
     ctx.catalogue.link_renamed_once()
     ctx.catalogue.give_back_names_once()
     removed = ctx.sightings.purge_recycle_bin()
@@ -296,6 +298,7 @@ def _startup_failed(message: str, paths: DataPaths, offer_restore: bool = True) 
     """Explain why the data can't be opened. Offers the latest good backup if there is
     one; returns True if it was chosen (it's then noted to be restored)."""
     from wildlife.data.restore import latest_backup, request_restore
+    from wildlife.ui.components.common import freed_after
 
     latest = latest_backup(paths) if offer_restore else None
     box = QMessageBox(QMessageBox.Icon.Critical, "Thicket", message)
@@ -312,11 +315,13 @@ def _startup_failed(message: str, paths: DataPaths, offer_restore: bool = True) 
     box.setInformativeText(info)
     open_folder = box.addButton("Open data folder", QMessageBox.ButtonRole.ActionRole)
     box.addButton(QMessageBox.StandardButton.Close)
-    box.exec()
-    if restore is not None and box.clickedButton() is restore:
+    with freed_after(box):
+        box.exec()
+        clicked = box.clickedButton()
+    if restore is not None and clicked is restore:
         request_restore(paths, latest.path)
         return True
-    if box.clickedButton() is open_folder:
+    if clicked is open_folder:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths.root)))
     return False
 

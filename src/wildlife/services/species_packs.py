@@ -2,8 +2,9 @@
 
 docs/16-regions-plan.md, step 3. The packs are built and published by GitHub
 (.github/workflows/species-packs.yml). manifest.json, in Thicket's "species-packs"
-release, lists each pack with its address, size and SHA-256. A pack is installed only
-if it matches, and only while "Allow online features" is on. Everything goes through
+release, lists each pack with its address, size and SHA-256. A pack is offered only if
+its address is a release file of Thicket's GitHub account, and installed only if it
+matches, and only while "Allow online features" is on. Everything goes through
 services/online.py, which only connects to its approved hosts.
 """
 
@@ -13,6 +14,7 @@ import gzip
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -31,6 +33,14 @@ MANIFEST_URL = (
     "https://github.com/nevermore1983/Thicket/releases/download/species-packs/manifest-3.json"
 )
 FORMAT = 1  # the newest manifest format this version understands
+# Where packs may come from: a release file of Thicket's GitHub account (docs/35-tidy-up-
+# plan.md, section 3). Any of its repositories, so that older versions still get packs if
+# the repository is renamed again (GitHub forwards the old addresses). No "." or ".."
+# parts, no %-escapes, no ?query or #part.
+_PART = r"[A-Za-z0-9_-][A-Za-z0-9._-]*"
+RELEASE_FILE = re.compile(
+    rf"https://github\.com/nevermore1983/{_PART}/releases/download/{_PART}/{_PART}"
+)
 MAX_PACK = 30 * 1024 * 1024  # the biggest pack, Brazil's, is ~5 MB (Dec 2026)
 Progress = Callable[[str, float], None]
 
@@ -99,6 +109,13 @@ class SpeciesPacks:
             if packs[-1].region not in REGIONS:  # added after this version: it needs an update
                 log.info(
                     "Skipped the %s pack: a region this version doesn't know", packs.pop().name
+                )
+            elif not RELEASE_FILE.fullmatch(packs[-1].url):
+                pack = packs.pop()
+                log.warning(
+                    "Skipped the %s pack: its address isn't a Thicket release file: %s",
+                    pack.name,
+                    pack.url,
                 )
         self._offered = sorted(packs, key=lambda p: p.name)
         return self._offered

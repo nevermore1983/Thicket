@@ -22,7 +22,7 @@ from wildlife.domain import geo
 from wildlife.domain.codes import Habitat
 from wildlife.domain.errors import ConflictError, ValidationError
 from wildlife.domain.models import Place, PlaceDraft
-from wildlife.ui.components.common import follow_theme
+from wildlife.ui.components.common import follow_theme, freed_after
 from wildlife.ui.components.form_fields import Field
 from wildlife.ui.components.side_panel import PanelView
 from wildlife.ui.theme.icons import icon
@@ -150,11 +150,10 @@ class PlaceEditor(PanelView):
         parsed = geo.parse_location(self.position.text())
         start = (parsed.latitude, parsed.longitude) if parsed and not parsed.looks_swapped else None
         picker = MapPicker(self.ctx, self.theme, start, 15, self.window(), hint=PLACE_HINT)
-        try:
-            if picker.exec() == MapPicker.DialogCode.Accepted and picker.position:
-                self.use_map_position(*picker.position[:2])
-        finally:
-            picker.deleteLater()
+        with freed_after(picker):
+            position = picker.position if picker.exec() == MapPicker.DialogCode.Accepted else None
+        if position:
+            self.use_map_position(*position[:2])
 
     def use_map_position(self, lat: float, lon: float) -> None:
         self.position.setText(geo.grid_ref_for(lat, lon, 10) or f"{lat:.5f}, {lon:.5f}")

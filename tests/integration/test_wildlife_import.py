@@ -8,7 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from helpers import MINI_CATALOGUE, TODAY, US_PACK, jpeg_with_gps, taxon_id
+from helpers import (
+    EBIRD_FULL,
+    MINI_CATALOGUE,
+    TODAY,
+    US_PACK,
+    ebird_full_row,
+    ebird_table,
+    jpeg_with_gps,
+    taxon_id,
+)
 from wildlife.config.paths import DataPaths
 from wildlife.context import AppContext
 from wildlife.data.repositories import taxa as taxa_repo
@@ -192,3 +201,77 @@ def test_a_species_from_another_regions_pack_can_be_found_after_import(ctx, othe
     found = [m.taxon.scientific_name for m in other.catalogue.search("Northern Cardinal")]
     assert found == ["Cardinalis cardinalis"]
     assert other.sightings.totals(SightingFilter(text="Cardinalis"))[0] == 1
+
+
+# ---- an eBird checklist's outing (docs/35-tidy-up-plan.md, section 4) ---------------
+def import_ebird(ctx, tmp_path, name: str, *species: str) -> None:
+    """Download My Data with one invented checklist, S100, holding these species."""
+    rows = [ebird_full_row(**{"Scientific Name": s, "Common Name": ""}) for s in species]
+    path = tmp_path / name
+    path.write_text(ebird_table(EBIRD_FULL, rows), encoding="utf-8")
+    ctx.ebird.run(ctx.ebird.preview(path))
+
+
+def checklist_outings(ctx) -> list[tuple]:
+    """(source, checklist, in the recycle bin, sightings) of every outing, then any others."""
+    with ctx.db.connection() as conn:
+        return conn.execute(
+            "SELECT o.source, o.source_id, o.deleted_at IS NOT NULL, "
+            "(SELECT COUNT(*) FROM sighting s WHERE s.outing_id = o.id AND s.deleted_at IS NULL) "
+            "FROM outing o ORDER BY o.id"
+        ).fetchall()
+
+
+def export_json(ctx, tmp_path) -> Path:
+    return ctx.export.export(ExportOptions("json"), tmp_path / "records").path
+
+
+def test_an_ebird_checklists_outing_keeps_its_checklist(ctx, other, tmp_path):
+    """Moved to a new PC by export, a later eBird download adds to the same outing."""
+    import_ebird(ctx, tmp_path, "first.csv", "Erithacus rubecula")
+    path = export_json(ctx, tmp_path)
+    outing = json.loads(path.read_text(encoding="utf-8"))["outings"][0]
+    assert (outing["source"], outing["source_id"]) == ("ebird", "S100")
+    other.wildlife_import.run(other.wildlife_import.preview(path))
+    assert [tuple(r) for r in checklist_outings(other)] == [("ebird", "S100", 0, 1)]
+
+    import_ebird(other, tmp_path, "later.csv", "Erithacus rubecula", "Motacilla alba")
+    assert [tuple(r) for r in checklist_outings(other)] == [("ebird", "S100", 0, 2)]
+
+
+def test_a_checklist_outing_this_library_has_is_used(ctx, other, tmp_path):
+    """eBird imported on both PCs, then one's export imported into the other: its
+    sightings join the outing that's there, instead of a second (empty) outing."""
+    import_ebird(ctx, tmp_path, "pc1.csv", "Erithacus rubecula", "Motacilla alba")
+    import_ebird(other, tmp_path, "pc2.csv", "Erithacus rubecula")
+    path = export_json(ctx, tmp_path)
+    plan = other.wildlife_import.preview(path)
+    assert plan.new_outings == 0
+    result = other.wildlife_import.run(plan)
+    assert not [s for s in result.skipped if s.startswith("Outing")]
+    assert [tuple(r) for r in checklist_outings(other)] == [("ebird", "S100", 0, 2)]
+    result.undo.run()  # the outing was there before: Undo leaves it
+    assert [tuple(r) for r in checklist_outings(other)] == [("ebird", "S100", 0, 1)]
+
+
+def test_a_checklist_outing_you_deleted_here_comes_in_without_its_checklist(ctx, other, tmp_path):
+    import_ebird(ctx, tmp_path, "pc1.csv", "Motacilla alba")
+    import_ebird(other, tmp_path, "pc2.csv", "Erithacus rubecula")
+    other.outings.delete(other.outings.page()[0].id)
+    other.wildlife_import.run(other.wildlife_import.preview(export_json(ctx, tmp_path)))
+    assert [tuple(r) for r in checklist_outings(other)] == [
+        ("ebird", "S100", 1, 0),  # yours, in the recycle bin
+        (None, None, 0, 1),  # the export's, as before 1.16.1
+    ]
+
+
+def test_an_export_made_before_1_16_1_imports_as_before(ctx, other, tmp_path):
+    """Its outings have no source or checklist."""
+    import_ebird(ctx, tmp_path, "first.csv", "Erithacus rubecula")
+    path = export_json(ctx, tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for outing in data["outings"]:
+        del outing["source"], outing["source_id"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    other.wildlife_import.run(other.wildlife_import.preview(path))
+    assert [tuple(r) for r in checklist_outings(other)] == [(None, None, 0, 1)]

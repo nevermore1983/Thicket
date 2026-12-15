@@ -147,3 +147,39 @@ def test_a_pack_for_a_region_this_version_doesnt_know_is_left_out(ctx):
     ctx.settings.update(allow_online=True)
     serve_packs(ctx, [("fr", "France", FRANCE_PACK), ("xx-new", "Somewhere new", FRANCE_PACK)])
     assert [p.region for p in ctx.species_packs.offered(refresh=True)] == ["fr"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/someone-else/Thicket/releases/download/packs-2026-12/us-ca.jsonl.gz",
+        "https://github.com/nevermore1983/Thicket/raw/main/us-ca.jsonl.gz",  # not a release
+        "https://github.com/nevermore1983/Thicket/releases/download/../us-ca.jsonl.gz",
+        "https://github.com/nevermore1983/Thicket/releases/download/%2e%2e/us-ca.jsonl.gz",
+        "https://github.com/nevermore1983/Thicket/releases/download/a/b/us-ca.jsonl.gz",
+        "https://github.com/nevermore1983/Thicket/releases/download/packs/us-ca.jsonl.gz?x=1",
+        "https://github.com.example.com/nevermore1983/Thicket/releases/download/p/us-ca.gz",
+        "https://release-assets.githubusercontent.com/github-production-release-asset/1",
+        "http://github.com/nevermore1983/Thicket/releases/download/packs/us-ca.jsonl.gz",
+    ],
+)
+def test_a_pack_from_anywhere_else_is_left_out(ctx, internet, url):
+    """docs/35-tidy-up-plan.md, section 3: only release files of Thicket's GitHub account.
+    The other packs in the list are still offered."""
+    data = pack_bytes()
+    good = json.loads(manifest(data))["packs"][0]
+    elsewhere = good | {"region": "fr", "name": "France", "url": url}
+    body = {"format": 1, "created": "2026-12-15", "packs": [good, elsewhere]}
+    internet[MANIFEST_URL] = json.dumps(body).encode("utf-8")
+    assert [p.region for p in ctx.species_packs.offered()] == ["us-ca"]
+    assert url not in internet.asked
+
+
+def test_a_renamed_repository_still_counts():
+    """GitHub forwards a renamed repository's old addresses (WildlifeTracker became
+    Thicket in 1.2.0), so a later rename mustn't stop older versions getting packs."""
+    from wildlife.services.species_packs import RELEASE_FILE
+
+    for repository in ("Thicket", "WildlifeTracker", "Thicket-2"):
+        url = f"https://github.com/nevermore1983/{repository}/releases/download/packs-2026-12-2/fr.jsonl.gz"
+        assert RELEASE_FILE.fullmatch(url)

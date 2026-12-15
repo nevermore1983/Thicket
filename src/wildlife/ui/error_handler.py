@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from wildlife.domain.errors import WildlifeError
 from wildlife.feedback import form_url
+from wildlife.ui.components.common import freed_after
 
 log = logging.getLogger("wildlife.errors")
 
@@ -68,10 +69,12 @@ class ErrorReporter(QObject):
                     "Copies the details and opens a problem report on GitHub to paste them in"
                 )
             box.addButton(QMessageBox.StandardButton.Ok)
-            box.exec()
-            if box.clickedButton() in (copy, report):
+            with freed_after(box):
+                box.exec()
+                clicked = box.clickedButton()
+            if clicked in (copy, report):
                 QGuiApplication.clipboard().setText(details)
-            if report is not None and box.clickedButton() is report:
+            if report is not None and clicked is report:
                 QDesktopServices.openUrl(QUrl(form_url("problem")))
         finally:
             self._showing = False

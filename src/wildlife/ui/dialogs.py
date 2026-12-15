@@ -192,6 +192,7 @@ class FirstRunDialog(QDialog):
             on_done=done,
             on_error=failed,
             on_progress=progress,
+            owner=self,
         )
 
     def _finished(self, text: str, problem: bool = False) -> None:
@@ -282,7 +283,7 @@ class FirstRunDialog(QDialog):
                 "later in Settings › Region."
             )
 
-        run_in_background(self.ctx.species_packs.offered, on_done=show, on_error=failed)
+        run_in_background(self.ctx.species_packs.offered, on_done=show, on_error=failed, owner=self)
 
     def _suggest(self) -> None:
         """Bring Windows' country into view in the list (docs/27 section 4)."""
@@ -325,6 +326,7 @@ class FirstRunDialog(QDialog):
             on_done=done,
             on_error=failed,
             on_progress=progress,
+            owner=self,
         )
 
     def reject(self) -> None:  # closing early is fine once the list is in

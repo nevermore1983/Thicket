@@ -143,6 +143,7 @@ class WildlifeImporter:
             sightings = repo.ids_by_uuid(conn, "sighting")
             places = repo.ids_by_uuid(conn, "place")
             outings = repo.ids_by_uuid(conn, "outing")
+            checklists = repo.outings_by_checklist(conn)
             photos = repo.ids_by_uuid(conn, "photo")
             by_key, by_name = repo.taxon_lookup(conn)
             new = [s for s in data.get("sightings", []) if s.get("uuid") not in sightings]
@@ -150,7 +151,9 @@ class WildlifeImporter:
             plan.new_sightings = len(new)
             plan.new_places = sum(1 for p in data.get("places", []) if p.get("uuid") not in places)
             plan.new_outings = sum(
-                1 for o in data.get("outings", []) if o.get("uuid") not in outings
+                1
+                for o in data.get("outings", [])
+                if o.get("uuid") not in outings and _checklist_outing(o, checklists) is None
             )
             unknown = set()
             for s in new:
@@ -258,13 +261,25 @@ class WildlifeImporter:
         return ids
 
     def _outings(self, conn, data, place_ids, result: WildlifeImportResult) -> dict[str, int]:
+        """uuid -> id of the export's outings: new ones are added. An eBird checklist's
+        outing that this library has already, under another id (eBird imported on both
+        PCs), is used rather than made twice (docs/35-tidy-up-plan.md, section 4)."""
         ids = repo.ids_by_uuid(conn, "outing")
+        checklists = repo.outings_by_checklist(conn)
         for o in data.get("outings", []):
             if o.get("uuid") in ids or not o.get("uuid"):
                 continue
+            if (outing_id := _checklist_outing(o, checklists)) is not None:
+                ids[o["uuid"]] = outing_id  # its sightings join the outing you have
+                continue
+            checklist = (o.get("source"), o.get("source_id"))
+            if checklist in checklists:  # you deleted that checklist's outing here
+                o = {k: v for k, v in o.items() if k not in ("source", "source_id")}
             try:
                 ids[o["uuid"]] = repo.insert_outing(conn, o, place_ids.get(o.get("place")))
                 result.outings.append(ids[o["uuid"]])
+                if o.get("source_id"):
+                    checklists[o.get("source"), o["source_id"]] = (ids[o["uuid"]], False)
             except (sqlite3.IntegrityError, TypeError) as exc:
                 result.skipped.append(f"Outing on {o.get('outing_date')}: {_why(exc)}")
         return ids
@@ -359,6 +374,13 @@ class WildlifeImporter:
 def _key_of(t: dict) -> str | None:
     """A species' key in an export: any pack's (newer exports) or a UKSI key (older ones)."""
     return t.get("catalogue_key") or t.get("uksi_key")
+
+
+def _checklist_outing(o: dict, checklists: dict[tuple[str, str], tuple[int, bool]]) -> int | None:
+    """The outing this library has for the export outing's checklist, if it has one and
+    it isn't in the recycle bin. None for an outing you made yourself."""
+    outing_id, deleted = checklists.get((o.get("source"), o.get("source_id")), (None, True))
+    return None if deleted else outing_id
 
 
 def _why(exc: Exception) -> str:

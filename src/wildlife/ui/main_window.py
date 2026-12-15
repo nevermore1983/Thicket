@@ -27,7 +27,7 @@ from wildlife.domain.errors import BackupError, NotFoundError, WildlifeError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
 from wildlife.domain.names import cjk_script
-from wildlife.ui.components.common import button
+from wildlife.ui.components.common import button, freed_after
 from wildlife.ui.components.side_panel import SidePanel
 from wildlife.ui.components.toast import ToastHost
 from wildlife.ui.components.visuals import plural
@@ -485,8 +485,10 @@ class MainWindow(PanelActions, QMainWindow):
         )
         restore = box.addButton("Restore a backup…", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Close)
-        box.exec()
-        if box.clickedButton() is restore:
+        with freed_after(box):
+            box.exec()
+            chosen = box.clickedButton() is restore
+        if chosen:
             self.restore_backup()
 
     # ---- backups ------------------------------------------------------------------

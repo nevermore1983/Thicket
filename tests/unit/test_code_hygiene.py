@@ -2,6 +2,7 @@
 
 Each of these was found in a new file at least once before it was committed."""
 
+import ast
 import re
 from pathlib import Path
 
@@ -60,4 +61,46 @@ def test_no_dunder_imports():
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
         if "__import__(" in line
     ]
+    assert found == []
+
+
+def test_windows_opened_with_exec_are_freed():
+    """A dialog or menu opened with exec() is kept for as long as its parent lives, and
+    its parent is usually a page, kept until Thicket closes: each opening left one more
+    behind (docs/35-tidy-up-plan.md, section 2). So every exec() runs inside
+    `with freed_after(window)` (ui/components/common.py), except Qt's event loops."""
+    event_loops = {"app", "loop"}
+
+    def frees(node: ast.AST, name: str) -> bool:
+        return isinstance(node, ast.With) and any(
+            isinstance(call := item.context_expr, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "freed_after"
+            and any(
+                isinstance(n, ast.Name) and n.id == name
+                for n in (item.optional_vars, *call.args[:1])
+            )
+            for item in node.items
+        )
+
+    def calls(node: ast.AST, ancestors: tuple[ast.AST, ...]):
+        for child in ast.iter_child_nodes(node):
+            yield child, ancestors
+            yield from calls(child, (*ancestors, child))
+
+    found = []
+    for f in FILES:
+        for node, ancestors in calls(ast.parse(f.read_text(encoding="utf-8")), ()):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "exec"
+            ):
+                continue
+            window = node.func.value
+            if isinstance(window, ast.Name) and (
+                window.id in event_loops or any(frees(a, window.id) for a in ancestors)
+            ):
+                continue
+            found.append(f"{f.relative_to(SRC)}:{node.lineno}")
     assert found == []

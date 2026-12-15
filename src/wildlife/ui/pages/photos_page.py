@@ -32,7 +32,14 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import Photo
 from wildlife.domain.photo_groups import Encounter, group_encounters
 from wildlife.services.photos import ImportSummary
-from wildlife.ui.components.common import Callout, EmptyState, Segmented, button, clear_layout
+from wildlife.ui.components.common import (
+    Callout,
+    EmptyState,
+    Segmented,
+    button,
+    clear_layout,
+    freed_after,
+)
 from wildlife.ui.components.filter_bar import FilterBar
 from wildlife.ui.components.flow_layout import flow_box
 from wildlife.ui.components.photo_grid import GridItem, PhotoGrid
@@ -409,9 +416,11 @@ class PhotosPage(QWidget):
         dated = sorted(p.taken_at for p in chosen if p.taken_at)
         around = date.fromisoformat(dated[0][:10]) if dated else None
         dialog = ChooseSightingDialog(self.ctx, self.theme, around, self.window())
-        if dialog.exec() and dialog.chosen is not None:
-            self.ctx.photos.attach(dialog.chosen, [p.id for p in chosen])
-            name = self.ctx.sightings.get(dialog.chosen).display_name
+        with freed_after(dialog):
+            sighting_id = dialog.chosen if dialog.exec() else None
+        if sighting_id is not None:
+            self.ctx.photos.attach(sighting_id, [p.id for p in chosen])
+            name = self.ctx.sightings.get(sighting_id).display_name
             self.toast.emit(f"{plural(len(chosen), 'photo')} added to {name}", None)
 
     def _fix_time(self) -> None:
@@ -460,7 +469,9 @@ class PhotosPage(QWidget):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         dv.addWidget(buttons)
-        if dialog.exec() and (shift := hours.value() * 60 + minutes.value()):
+        with freed_after(dialog):
+            shift = hours.value() * 60 + minutes.value() if dialog.exec() else 0
+        if shift:
             undo = self.ctx.photos.shift_times([p.id for p in chosen], shift)
             self.toast.emit(f"Time of {plural(len(chosen), 'photo')} changed", undo.run)
 
@@ -514,10 +525,10 @@ class PhotosPage(QWidget):
 
     # ---- importing -------------------------------------------------------------------
     def _import_menu(self) -> None:
-        menu = QMenu(self)
-        menu.addAction("Choose photos…", self.choose_files)
-        menu.addAction("Choose a folder…", self.choose_folder)
-        menu.exec(self.import_button.mapToGlobal(self.import_button.rect().bottomLeft()))
+        with freed_after(QMenu(self)) as menu:
+            menu.addAction("Choose photos…", self.choose_files)
+            menu.addAction("Choose a folder…", self.choose_folder)
+            menu.exec(self.import_button.mapToGlobal(self.import_button.rect().bottomLeft()))
 
     def choose_files(self) -> None:
         from wildlife.domain.photo_files import SUPPORTED_SUFFIXES

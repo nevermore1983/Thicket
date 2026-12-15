@@ -30,7 +30,7 @@ from wildlife.context import AppContext
 from wildlife.domain.counting import format_count
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import Sighting
-from wildlife.ui.components.common import EmptyState, Segmented, button
+from wildlife.ui.components.common import EmptyState, Segmented, button, freed_after
 from wildlife.ui.components.filter_bar import FilterBar
 from wildlife.ui.components.species_picker import SpeciesPicker
 from wildlife.ui.components.visuals import fmt_date, plural, swatch
@@ -415,7 +415,8 @@ class SightingsPage(QWidget):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         dv.addWidget(buttons)
-        return bool(dialog.exec())
+        with freed_after(dialog):
+            return bool(dialog.exec())
 
     def _done(self, undo, message: str) -> None:
         self.toast.emit(message, undo.run)
@@ -487,9 +488,10 @@ class SightingsPage(QWidget):
         buttons.rejected.connect(dialog.reject)
         dv.addWidget(buttons)
         picker.focus()
-        if dialog.exec() and picker.taxon is not None:
-            undo = self.ctx.sightings.change_species([s.id for s in chosen], picker.taxon.id)
+        with freed_after(dialog):
+            taxon = picker.taxon if dialog.exec() else None
+        if taxon is not None:
+            undo = self.ctx.sightings.change_species([s.id for s in chosen], taxon.id)
             self.toast.emit(
-                f"{plural(len(chosen), 'sighting')} changed to {picker.taxon.display_name}",
-                undo.run,
+                f"{plural(len(chosen), 'sighting')} changed to {taxon.display_name}", undo.run
             )

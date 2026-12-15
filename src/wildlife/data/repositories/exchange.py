@@ -95,6 +95,17 @@ def ids_by_uuid(conn: sqlite3.Connection, table: str) -> dict[str, int]:
     return dict(conn.execute(f"SELECT uuid, id FROM {table} WHERE uuid IS NOT NULL"))
 
 
+def outings_by_checklist(conn: sqlite3.Connection) -> dict[tuple[str, str], tuple[int, bool]]:
+    """(source, checklist id) -> (outing id, whether it's in the recycle bin), for the
+    outings an import made from a checklist ('ebird', 'S340879334')."""
+    return {
+        (source, source_id): (outing_id, deleted_at is not None)
+        for outing_id, source, source_id, deleted_at in conn.execute(
+            "SELECT id, source, source_id, deleted_at FROM outing WHERE source_id IS NOT NULL"
+        )
+    }
+
+
 def taxon_lookup(conn: sqlite3.Connection) -> tuple[dict[str, int], dict[str, int]]:
     """(species key -> id, scientific name (lower case) -> id) for matching species.
     Keys are every pack's: UKSI keys and GBIF ones ('gbif:2490384')."""
@@ -180,6 +191,8 @@ _OUTING = (
     "visibility",
     "is_complete_list",
     "notes",
+    "source",
+    "source_id",
     "created_at",
 )
 _SIGHTING = (
