@@ -228,8 +228,10 @@ def install_pack(
       the UK list and in a US pack): the pack links to it, never makes a copy;
     - else it's new, and added.
     The pack's common names and suggestion order are kept for its region (see
-    apply_region). Custom species and your choices (hidden, a category you set) are
-    kept. Runs inside the caller's transaction. Returns the number of species in it."""
+    apply_region). An update takes away only the names it has replaced: a species it
+    leaves out stays findable (see _take_away_old_names). Custom species and your
+    choices (hidden, a category you set) are kept. Runs inside the caller's transaction.
+    Returns the number of species in it."""
     fallback = conn.execute("SELECT id FROM category WHERE is_fallback = 1").fetchone()[0]
     key_to_id: dict[str, int] = dict(conn.execute("SELECT key, taxon_id FROM taxon_key"))
     added_by = dict(conn.execute("SELECT id, catalogue_key FROM taxon"))
@@ -325,8 +327,7 @@ def install_pack(
     resolve_categories(conn)
 
     progress("Indexing names for search", 0.65)
-    conn.execute("DELETE FROM taxon_name WHERE pack = ?", (region,))  # this pack's old names
-    conn.execute("DELETE FROM taxon_local WHERE region = ?", (region,))
+    in_pack = {key_to_id[rec["k"]] for rec in records}
     names: list[tuple[int, str, str, str]] = []
     local: list[tuple[str, str, int, str]] = []
     for rec in records:
@@ -344,6 +345,12 @@ def install_pack(
         names.extend((tid, n, "synonym", region) for n in rec.get("sy", ()))
         if (bare := SUBGENUS.sub("", rec["s"])) != rec["s"]:
             names.append((tid, bare, "synonym", region))
+    _take_away_old_names(conn, region, in_pack, names)
+    # A species the pack now leaves out keeps its name in the region's languages too
+    conn.executemany(
+        "DELETE FROM taxon_local WHERE region = ? AND taxon_id = ?",
+        [(region, taxon_id) for taxon_id in in_pack],
+    )
     # If two of the pack's species are linked to one species in your list, the first
     # one's name is kept: records come most recorded first
     conn.executemany(
@@ -372,6 +379,65 @@ def install_pack(
     return len(records)
 
 
+# A name another region shows for the species: its English name there, or its name in one
+# of that region's languages. The first such region, or None.
+_SHOWN_ELSEWHERE = """COALESCE(
+    (SELECT MIN(r.region) FROM taxon_region r
+     WHERE r.taxon_id = taxon_name.taxon_id AND r.region != :region
+       AND taxon_name.name = r.common_name),
+    (SELECT MIN(l.region) FROM taxon_local l
+     WHERE l.taxon_id = taxon_name.taxon_id AND l.region != :region
+       AND taxon_name.name = l.name))"""
+
+
+def _take_away_old_names(
+    conn: sqlite3.Connection, region: str, in_pack: set[int], names: list[tuple[int, str, str, str]]
+) -> None:
+    """Before a pack's new names go in: take away the old names it has replaced, and only
+    those (docs/35-tidy-up-plan.md, section 1).
+
+    - A species the new version leaves out keeps its names. It stays in your list (packs
+      only add), and you may have seen it.
+    - A name the new version still has, spelt the same and of the same kind, is left as it
+      is, so the search indexes needn't be redone for it.
+    - A name the new version spells or files differently is taken away; it goes back in
+      with the new names.
+    - A name the new version dropped is taken away, unless it's the species' scientific
+      name or a name another region shows for it. A name shared by two packs is kept
+      once, for the pack that added it first, so another region's name can be one of
+      this pack's: it stays, and belongs to that region from now on."""
+    wanted: dict[tuple[int, bytes], tuple[str, str]] = {}
+    for taxon_id, name, kind, _ in names:  # the first one wins, as with INSERT OR IGNORE
+        wanted.setdefault((taxon_id, _nocase(name)), (name, kind))
+    replaced: list[tuple[int]] = []
+    dropped: list[dict] = []
+    for name_id, taxon_id, name, kind in conn.execute(
+        "SELECT id, taxon_id, name, kind FROM taxon_name WHERE pack = ?", (region,)
+    ):
+        if taxon_id not in in_pack:
+            continue
+        new = wanted.get((taxon_id, _nocase(name)))
+        if new is None:
+            dropped.append({"id": name_id, "region": region})
+        elif new != (name, kind):
+            replaced.append((name_id,))
+    conn.executemany("DELETE FROM taxon_name WHERE id = ?", replaced)
+    conn.executemany(
+        f"UPDATE taxon_name SET pack = COALESCE({_SHOWN_ELSEWHERE}, pack) WHERE id = :id", dropped
+    )
+    conn.executemany(
+        "DELETE FROM taxon_name WHERE id = :id AND pack = :region AND NOT EXISTS ("
+        "SELECT 1 FROM taxon t WHERE t.id = taxon_name.taxon_id "
+        "AND taxon_name.name = t.scientific_name)",
+        dropped,
+    )
+
+
+def _nocase(name: str) -> bytes:
+    """A name as SQLite's NOCASE compares it: only A-Z fold to a-z."""
+    return name.encode("utf-8").lower()
+
+
 def _name_key(scientific_name: str, rank: str, kingdom: str | None) -> tuple[str, str, str]:
     """What makes two packs' species the same: name (without a subgenus), rank, kingdom."""
     return (SUBGENUS.sub("", scientific_name).lower(), rank, (kingdom or "").lower())
@@ -386,6 +452,41 @@ def _name_index(conn: sqlite3.Connection) -> dict[tuple[str, str, str], int]:
     ):
         index[_name_key(name, rank, kingdom)] = taxon_id  # the last one written wins
     return index
+
+
+def give_back_names(conn: sqlite3.Connection) -> int:
+    """Give species that have no searchable name their names back, and return how many.
+
+    Before 1.16.1, a pack update took away every name of a species it left out
+    (docs/35-tidy-up-plan.md): the species stayed, with your sightings of it, but typing
+    its name found nothing. Each gets back its scientific name and the names Thicket
+    shows for it: its English name in each region, and its names in their languages."""
+    nameless = conn.execute(
+        "SELECT t.id, t.scientific_name, t.common_name, "
+        "(SELECT r.region FROM taxon_region r WHERE r.taxon_id = t.id "
+        " ORDER BY r.region != 'uk', r.region LIMIT 1) "
+        "FROM taxon t WHERE NOT EXISTS (SELECT 1 FROM taxon_name n WHERE n.taxon_id = t.id)"
+    ).fetchall()
+    names: list[tuple[int, str, str, str | None]] = []
+    for taxon_id, scientific, common, first in nameless:  # first: the region that has it
+        names.append((taxon_id, scientific, "scientific", first))
+        if (bare := SUBGENUS.sub("", scientific)) != scientific:
+            names.append((taxon_id, bare, "synonym", first))
+        names.extend(
+            (taxon_id, name, "common", region)
+            for region, name in conn.execute(
+                "SELECT region, common_name FROM taxon_region "
+                "WHERE taxon_id = ? AND common_name IS NOT NULL "
+                "UNION ALL SELECT region, name FROM taxon_local WHERE taxon_id = ? ORDER BY 1",
+                (taxon_id, taxon_id),
+            )
+        )
+        if common:
+            names.append((taxon_id, common, "common", first))
+    conn.executemany(
+        "INSERT OR IGNORE INTO taxon_name (taxon_id, name, kind, pack) VALUES (?, ?, ?, ?)", names
+    )
+    return len(nameless)
 
 
 # --- one species under two names ----------------------------------------------------------

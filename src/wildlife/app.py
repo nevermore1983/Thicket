@@ -280,6 +280,7 @@ def _start_jobs(ctx: AppContext, theme, window) -> None:
         country = None if updating else windows_country()  # for the region page only
         FirstRunDialog(ctx, theme, updating=updating, country=country).exec()
     ctx.catalogue.link_renamed_once()
+    ctx.catalogue.give_back_names_once()
     removed = ctx.sightings.purge_recycle_bin()
     if removed:
         log.info("Emptied %d old sightings from the recycle bin", removed)

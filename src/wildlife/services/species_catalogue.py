@@ -108,6 +108,20 @@ class SpeciesCatalogue:
             self._events.publish("taxa")
         return merged
 
+    def give_back_names_once(self) -> int:
+        """Give back the names a pack update before 1.16.1 took from the species it left
+        out (docs/35-tidy-up-plan.md). Once, and again after restoring a backup made
+        before 1.16.1, as the mark is kept in the data file. Returns how many species."""
+        with self._db.transaction() as conn:
+            if repo.get_meta(conn, "names_given_back"):
+                return 0
+            given = repo.give_back_names(conn)
+            repo.set_meta(conn, "names_given_back", "1")
+        if given:
+            log.info("Gave %d species back the names a pack update had taken away", given)
+            self._events.publish("taxa")
+        return given
+
     # ---- species packs and regions (docs/16-regions-plan.md) ------------------
     def install_pack(
         self,

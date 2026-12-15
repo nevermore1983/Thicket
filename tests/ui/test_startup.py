@@ -134,6 +134,19 @@ def test_start_up_jobs_remove_old_safety_copies(window, monkeypatch):
     assert len(list(folder.glob("*.db"))) == 3
 
 
+def test_start_up_gives_back_names_an_update_took_before_1_16_1(window, monkeypatch):
+    """docs/35-tidy-up-plan.md, section 1: a species a pack update had left out lost all
+    its names, so it couldn't be found. The first start of 1.16.1 gives them back."""
+    ctx = window.ctx
+    monkeypatch.setattr(ctx.catalogue, "needs_install", lambda: False)
+    monkeypatch.setattr(ctx.backup, "is_due", lambda: False)
+    with ctx.db.transaction() as conn:
+        conn.execute("DELETE FROM taxon_name WHERE taxon_id = ?", (taxon_id(ctx, "Alcedo atthis"),))
+    assert not ctx.catalogue.search("Kingfisher")
+    app._start_jobs(ctx, window.theme, window)
+    assert ctx.catalogue.search("Kingfisher")[0].taxon.scientific_name == "Alcedo atthis"
+
+
 def test_start_up_slims_backups_made_before_1_14(window, monkeypatch, qtbot):
     ctx = window.ctx
     monkeypatch.setattr(ctx.catalogue, "needs_install", lambda: False)
