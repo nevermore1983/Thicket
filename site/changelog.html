@@ -55,8 +55,17 @@
     <div class="wrap prose-layout prose-only">
       <div class="prose">
         <!-- changelog:start -->
+        <section id="v1-16-1">
+          <h2>1.16.1 <span class="version-tag">Latest</span></h2>
+          <ul>
+            <li><strong>Species stay findable after a region is updated.</strong> Each region's species list is rebuilt from GBIF's latest records, so an update can leave out a few rare species. When that happened, Thicket kept the species and your sightings of it, but took away all its names, so typing its name no longer found it. Between two test builds, 4 species left France's list, 10 left California's and 42 left China's. Now an update changes only the names of the species it contains. <strong>Names already lost are given back</strong> the first time 1.16.1 starts. Updating a region is also quicker: in testing, France's took about 5 s instead of 26–29 s.</li>
+            <li><strong>Closed windows no longer stay in memory.</strong> <strong>Add a region</strong>, <strong>Add photos to a sighting</strong> and the pop-up menus (the filter bar's, the map's right-click menu and <strong>Import</strong> on the Photos page) each stayed in memory, hidden, after closing, until Thicket closed. They're now freed when closed. If you close <strong>Add a region</strong> before the list of regions arrives, the late list is set aside.</li>
+            <li><strong>Species packs come only from Thicket's own releases.</strong> Thicket already checked each pack's checksum against the list of packs, and that list comes from Thicket's own GitHub release. Now a pack must also be a release file of Thicket's own GitHub account, or it isn't offered.</li>
+            <li><strong>eBird checklists survive a move by export.</strong> An outing made from an eBird checklist now says which checklist it came from in a Thicket export. If you move to a new PC by export and import eBird's <strong>Download My Data</strong> again later, new sightings join the same outing instead of a second one. Importing an export into a library that already has the checklist's outing adds its sightings to that outing. Backups always kept this link.</li>
+          </ul>
+        </section>
         <section id="v1-16-0">
-          <h2>1.16.0 <span class="version-tag">Latest</span></h2>
+          <h2>1.16.0</h2>
           <p><strong>Species suggestions after one or two letters are much faster.</strong> As you type a species, Thicket suggests matches from the first letter. With one or two letters it used to read every name in your species lists, so each region you added made it slower: with nine regions, typing "a" froze the window for about a third of a second at every keystroke. Now it looks at your own species and your region's most recorded ones first, and a new index of the start of every word finds the rest. A one-letter search takes about 7 ms with the UK list (it was 40 ms), and about 15 ms with nine regions (it was 280 ms).</p>
           <ul>
             <li><strong>The same suggestions as before,</strong> in the same order. The new search was checked against the old one on every search from "a" to "zz", in test libraries with one, two and ten regions.</li>
