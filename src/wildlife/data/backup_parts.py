@@ -39,8 +39,9 @@ SOUND, DAMAGED, UNREADABLE = "sound", "damaged", "unreadable"
 
 
 def is_species(table: str) -> bool:
-    """One of the species tables, or the search index of their names."""
-    return table in SPECIES_TABLES or table.startswith("taxon_name_fts")
+    """One of the species tables, or one of their names' search indexes (and the tables
+    SQLite keeps them in): the trigram index and the word-start index (docs/34)."""
+    return table in SPECIES_TABLES or table.startswith(("taxon_name_fts", "taxon_name_words"))
 
 
 def species_copy(backup_folder: Path, fingerprint: str) -> Path:

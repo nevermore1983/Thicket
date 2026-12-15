@@ -39,9 +39,10 @@ def rows(path) -> dict[str, list]:
         tables = conn.execute(
             "SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
+        virtual = [n for n, sql in tables if sql.upper().startswith("CREATE VIRTUAL")]
         for name, sql in tables:
-            if sql.upper().startswith("CREATE VIRTUAL") or "_fts_" in name:
-                continue
+            if name in virtual or any(name.startswith(f"{v}_") for v in virtual):
+                continue  # a search index, or one of the tables SQLite keeps it in
             number = "" if "WITHOUT ROWID" in sql.upper() else "rowid, "
             out[name] = sorted(conn.execute(f'SELECT {number}* FROM "{name}"'), key=repr)
     finally:
