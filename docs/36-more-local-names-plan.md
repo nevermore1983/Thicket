@@ -16,6 +16,8 @@ All these names come from one place: GBIF's Backbone Taxonomy of 2023. This plan
 
 **Step 3 done (17 Dec):** Thicket 1.17.0 shows the credits the pack list gives: section 14. Released as 1.17.0; the packs that need its credits come at step 4.
 
+**Step 4 started (17 Dec):** the names file is published as its own release, `names-2026-12-17` (not marked latest; SHA-256 `802817c5…`), and the packs run points at it. Next: the packs run, then checking the packs in the app.
+
 ---
 
 ## 1. What you'd get

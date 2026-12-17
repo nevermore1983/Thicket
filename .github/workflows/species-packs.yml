@@ -41,8 +41,8 @@ jobs:
       BACKBONE_SHA256: 2897887cc7fb6fe27188c5b0fa5ce2b14762b43c61ceecd1e3dfad25083f5770
       # Names in more languages from newer sources, made by scripts/build_extra_names.py
       # and published as a release of their own (docs/36). Left empty, packs are as before.
-      EXTRA_NAMES_URL: ""
-      EXTRA_NAMES_SHA256: ""
+      EXTRA_NAMES_URL: https://github.com/nevermore1983/Thicket/releases/download/names-2026-12-17/extra-names.jsonl.gz
+      EXTRA_NAMES_SHA256: 802817c537f30b14cf3f20cc091042763a69f715266994647f54cf2cece6714b
     steps:
       - name: Get the source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
