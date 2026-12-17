@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from check_species_packs import _shown_names, shrunk
+from check_species_packs import _shown_names, credit_problems, shrunk
 
 
 def pack(region: str, species: int) -> dict:
@@ -46,3 +46,22 @@ def test_names_thicket_didnt_keep_are_a_problem():
         "fr.jsonl.gz: Thicket kept none of its names to show"
     ]
     assert _shown_names(pack("uk", 1), [{"c": "Robin"}], stored=0) == []  # none to keep
+
+
+def test_the_pack_lists_credits_must_be_ones_thicket_shows_gbifs_first():
+    gbif = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+    assert credit_problems({"credits": [gbif]}) == []
+    assert credit_problems({"credits": [gbif, "Catalogue of Life, CC BY 4.0"]}) == []
+    for wrong in (
+        None,  # no credits: Thicket would credit GBIF alone
+        [],
+        ["Catalogue of Life, CC BY 4.0", gbif],  # GBIF's not first
+        [gbif, "<b>Catalogue of Life</b>"],  # markup: Thicket leaves all of them out
+        [gbif, "x" * 201],  # too long
+        gbif,  # not a list
+    ):
+        assert credit_problems({"credits": wrong}) != [], wrong
+    # Packs with names from newer sources (docs/36) credit them as well as GBIF
+    newer = {"extra_names_sha256": "0" * 64}
+    assert credit_problems(newer | {"credits": [gbif, "Wikidata, CC0"]}) == []
+    assert credit_problems(newer | {"credits": [gbif]}) != []

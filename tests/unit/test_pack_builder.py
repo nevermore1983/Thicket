@@ -1161,6 +1161,21 @@ def test_the_pacific_and_antarctica_are_cut_by_country_and_named_the_ioc_way():
     assert choose_names(plover, True, ASIA_NAMES)[0] == "Pacific Golden Plover"
 
 
+def test_thicket_shows_the_credits_written_in_the_manifests():
+    """The pack list's credits (docs/36, section 7): GBIF's, then the newer names'
+    sources, each one Thicket shows. GBIF's is word for word the credit Thicket gives a
+    pack installed before 1.17.0, so the two read as one in Settings."""
+    import build_extra_names
+    from build_species_packs import CREDITS
+
+    from wildlife.data.repositories.taxa import GBIF_CREDIT
+    from wildlife.services.species_packs import read_credits
+
+    written = [*CREDITS, *build_extra_names.CREDITS]
+    assert read_credits(written) == tuple(written)
+    assert CREDITS == (GBIF_CREDIT,)
+
+
 def test_thicket_accepts_the_addresses_written_in_the_manifests():
     """Thicket offers a pack only if its address is a release file of its GitHub account
     (services/species_packs.RELEASE_FILE, docs/35): every region's, as written here."""

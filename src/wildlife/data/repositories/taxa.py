@@ -218,6 +218,7 @@ def install_pack(
     source: str,
     version: str,
     progress: Callable[[str, float], None] = lambda step, fraction: None,
+    credits: Iterable[str] = (),
 ) -> int:
     """Install or update a species pack: the UK list, or a region's pack from GBIF.
 
@@ -230,8 +231,9 @@ def install_pack(
     The pack's common names and suggestion order are kept for its region (see
     apply_region). An update takes away only the names it has replaced: a species it
     leaves out stays findable (see _take_away_old_names). Custom species and your
-    choices (hidden, a category you set) are kept. Runs inside the caller's transaction.
-    Returns the number of species in it."""
+    choices (hidden, a category you set) are kept. `credits`: whose data it holds, as
+    the pack list says (none: GBIF's, see pack_credits). Runs inside the caller's
+    transaction. Returns the number of species in it."""
     fallback = conn.execute("SELECT id FROM category WHERE is_fallback = 1").fetchone()[0]
     key_to_id: dict[str, int] = dict(conn.execute("SELECT key, taxon_id FROM taxon_key"))
     added_by = dict(conn.execute("SELECT id, catalogue_key FROM taxon"))
@@ -372,6 +374,12 @@ def install_pack(
         "installed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
         (region, name, source, version, len(records)),
     )
+    if source == "gbif":  # a region's pack: whose data it holds (the UK list's is known)
+        credits = list(credits)
+        conn.execute(
+            "UPDATE species_pack SET credits = ? WHERE region = ?",
+            (json.dumps(credits, ensure_ascii=False) if credits else None, region),
+        )
     link_renamed(conn)  # the UK list's Curruca curruca is GBIF's Sylvia curruca
     progress("Showing your region's names", 0.95)
     apply_region(conn, current_region(conn))
@@ -801,6 +809,24 @@ def other_names(conn: sqlite3.Connection, taxon_ids: Iterable[int]) -> dict[int,
 def packs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """The species packs installed, the UK first."""
     return conn.execute("SELECT * FROM species_pack ORDER BY region != 'uk', name").fetchall()
+
+
+# A region's pack installed before 1.17.0, or from a pack list without credits, holds
+# GBIF's data only (docs/36, section 7)
+GBIF_CREDIT = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+
+
+def pack_credits(conn: sqlite3.Connection) -> list[str]:
+    """Whose data the regions' packs hold, each once, in the order the packs give them
+    (the UK list is credited on its own)."""
+    credits: list[str] = []
+    for (stored,) in conn.execute(
+        "SELECT credits FROM species_pack WHERE source = 'gbif' ORDER BY name"
+    ):
+        for credit in json.loads(stored) if stored else [GBIF_CREDIT]:
+            if credit not in credits:
+                credits.append(credit)
+    return credits
 
 
 def get_meta(conn: sqlite3.Connection, key: str) -> str | None:

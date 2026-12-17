@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from build_species_packs import in_1_6_0  # noqa: E402
+from build_species_packs import CREDITS, in_1_6_0  # noqa: E402
 from ci_report import note, report_failures  # noqa: E402
 
 from wildlife.data.migrate import migrate  # noqa: E402
@@ -40,6 +40,7 @@ from wildlife.data.repositories import taxa  # noqa: E402
 from wildlife.domain.names import name_languages  # noqa: E402
 from wildlife.domain.regions import REGIONS, UK  # noqa: E402
 from wildlife.services.species_catalogue import bundled_catalogue, read_records  # noqa: E402
+from wildlife.services.species_packs import read_credits  # noqa: E402
 
 # "Other" is expected for algae, protists and bacteria (Thicket has no category for them,
 # in the UK list too). An animal, plant or fungus there means a sorting rule is missing.
@@ -81,12 +82,28 @@ def shrunk(packs: list[dict], published: list[dict]) -> list[str]:
     ]
 
 
+def credit_problems(manifest: dict) -> list[str]:
+    """The pack list's credits (docs/36, section 7) must be ones Thicket shows, GBIF's
+    first: Thicket leaves out credits it can't show, and credits the packs to GBIF alone.
+    Packs with names from newer sources credit those too."""
+    listed = manifest.get("credits")
+    if (
+        not isinstance(listed, list)
+        or len(read_credits(listed)) != len(listed)
+        or listed[: len(CREDITS)] != list(CREDITS)
+    ):
+        return [f"the credits aren't ones Thicket shows, GBIF's first: {listed!r}"]
+    if "extra_names_sha256" in manifest and len(listed) == len(CREDITS):
+        return ["names from newer sources, but only GBIF is credited"]
+    return []
+
+
 def check(folder: Path, complete: bool = False, published: Path | None = None) -> list[str]:
     """Problems found (none: all good)."""
     manifest = json.loads((folder / "manifest-3.json").read_text(encoding="utf-8"))
     v2 = json.loads((folder / "manifest-2.json").read_text(encoding="utf-8"))
     older = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    problems = []
+    problems = credit_problems(manifest)
     us = [p for p in manifest["packs"] if p["region"].startswith("us-")]
     if older["packs"] != us:
         problems.append("manifest.json isn't manifest-3.json's US states")

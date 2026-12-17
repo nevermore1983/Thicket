@@ -142,6 +142,23 @@ def test_gbif_is_credited_once_a_state_is_added(window, qtbot):
     assert "Species packs (1): GBIF.org" in credits()
 
 
+def test_settings_credits_the_sources_the_pack_list_names(window):
+    """docs/36, section 7: each source once, as the pack list gave them."""
+    from PySide6.QtWidgets import QLabel
+
+    from helpers import US_PACK
+
+    gbif = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+    for region, name in (("us-ca", "California"), ("us-or", "Oregon")):
+        window.ctx.catalogue.install_pack(
+            list(US_PACK), region, name, "2027-01", credits=[gbif, "Wikidata, CC0"]
+        )
+    window.settings_page.refresh()
+    texts = [label.text() for label in window.settings_page.findChildren(QLabel)]
+    line = f"Species packs (2): {gbif}; Wikidata, CC0"
+    assert sum(line in text for text in texts) == 2  # the species list's row, and About's
+
+
 # ---- Europe (docs/23-europe-packs-plan.md) --------------------------------------------
 def serve_france_and_california(ctx) -> None:
     serve_packs(ctx, [("fr", "France", FRANCE_PACK), ("us-ca", "California", US_PACK)])

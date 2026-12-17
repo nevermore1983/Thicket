@@ -18,7 +18,7 @@ def pack_bytes(records=US_PACK) -> bytes:
     return gzip.compress("".join(json.dumps(r) + "\n" for r in records).encode("utf-8"))
 
 
-def manifest(data: bytes, **changes) -> bytes:
+def manifest(data: bytes, credits=None, **changes) -> bytes:
     pack = {
         "region": "us-ca",
         "name": "California",
@@ -29,6 +29,8 @@ def manifest(data: bytes, **changes) -> bytes:
         "url": PACK_URL,
     }
     body = {"format": 1, "created": "2026-10-18", "packs": [pack | changes]}
+    if credits is not None:
+        body["credits"] = credits
     return json.dumps(body).encode("utf-8")
 
 
@@ -55,9 +57,11 @@ def internet(ctx):
     return served
 
 
-def serve(internet, data=None, **changes):
+def serve(internet, data=None, credits=None, **changes):
     data = pack_bytes() if data is None else data
-    internet[MANIFEST_URL] = manifest(pack_bytes() if "sha256" in changes else data, **changes)
+    internet[MANIFEST_URL] = manifest(
+        pack_bytes() if "sha256" in changes else data, credits, **changes
+    )
     internet[PACK_URL] = data
 
 
@@ -81,6 +85,50 @@ def test_a_pack_is_downloaded_checked_and_installed(ctx, internet):
     assert steps[0][1] == 0.0 and steps[-1][1] == pytest.approx(1.0)
     ctx.catalogue.set_region("us-ca")
     assert ctx.catalogue.search("cardinal")[0].taxon.display_name == "Northern Cardinal"
+
+
+GBIF = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+CREDITS = [GBIF, "IOC World Bird List, multilingual version, CC BY 3.0", "Wikidata, CC0"]
+
+
+def test_a_pack_keeps_the_credits_the_list_gives(ctx, internet):
+    """docs/36, section 7: whose data the packs hold comes from the pack list, so a change
+    of sources needs no new version of Thicket."""
+    serve(internet, credits=CREDITS)
+    (pack,) = ctx.species_packs.offered()
+    assert pack.credits == tuple(CREDITS)
+    ctx.species_packs.install(pack)
+    assert ctx.catalogue.pack_credits() == CREDITS
+
+
+def test_a_list_without_credits_credits_gbif_as_before(ctx, internet):
+    serve(internet)  # today's lists
+    (pack,) = ctx.species_packs.offered()
+    assert pack.credits == ()
+    ctx.species_packs.install(pack)
+    assert ctx.catalogue.pack_credits() == [GBIF]
+
+
+@pytest.mark.parametrize(
+    "credits",
+    [
+        "GBIF.org, CC BY 4.0",  # not a list
+        [],
+        [GBIF, ""],
+        [GBIF, "   "],
+        [GBIF, 7],
+        [GBIF, "x" * 201],  # too long to show
+        [GBIF, "<a href='https://example.test'>Wikidata</a>"],  # never markup
+        [GBIF, "Wikidata,\nCC0"],  # one line each
+        [GBIF] * 11,  # too many
+    ],
+)
+def test_credits_that_arent_short_plain_texts_are_left_out(ctx, internet, credits):
+    serve(internet, credits=credits)
+    (pack,) = ctx.species_packs.offered()  # the pack is still offered
+    assert pack.credits == ()
+    ctx.species_packs.install(pack)
+    assert ctx.catalogue.pack_credits() == [GBIF]
 
 
 def test_a_pack_that_doesnt_match_its_checksum_is_not_installed(ctx, internet):

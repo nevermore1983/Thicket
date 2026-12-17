@@ -365,7 +365,7 @@ def test_the_names_file_is_the_same_for_the_same_names_and_the_builder_reads_it(
         5: [("de", "Großer Brachvogel", "Wikidata"), ("de", "Großer Brachvogel", "Wikidata")]
     }
     titles = {5: [("de", "Großer Brachvogel", "Wikipedia")]}
-    about = {"citation": "Names in more languages: A; B."}
+    about = {"citation": "Names in more languages: A; B.", "credits": ["A, CC0", "B, CC0"]}
     one, two = tmp_path / "one.jsonl.gz", tmp_path / "two.jsonl.gz"
     assert x.write_names(one, about, titles, wikidata, col, ioc) == x.write_names(
         two, about, ioc, col, wikidata, titles
@@ -384,8 +384,8 @@ def test_the_names_file_is_the_same_for_the_same_names_and_the_builder_reads_it(
             ["de", "Großer Brachvogel", "Wikipedia"],
         ],
     }
-    citation, extra = read_extra_names(one, wanted={5}, languages={"de", "zh"})
-    assert citation == "Names in more languages: A; B."
+    read, extra = read_extra_names(one, wanted={5}, languages={"de", "zh"})
+    assert read == about  # the citation, and the credits Thicket shows
     assert set(extra) == {5}  # only the species wanted
     assert extra[5].ioc == {
         "de": [Candidate("Brachvogel", IOC)],

@@ -538,13 +538,13 @@ def test_backups_made_by_every_earlier_version_are_slimmed_and_restore_exactly(c
     folder = ctx.backup.folder() / "snapshots"
     folder.mkdir(parents=True, exist_ok=True)
     made = {}
-    for version in range(1, latest):
-        path = made_by_version(folder / f"2026-{version:02}-01_090000_manual.db", version)
+    for version in range(1, latest):  # one a day in January: the newest is in February
+        path = made_by_version(folder / f"2026-01-{version:02}_090000_manual.db", version)
         path.with_suffix(".json").write_text(
             json.dumps({"kind": "manual", "schema_version": version}), encoding="utf-8"
         )
         made[version] = (path, rows(shutil.copyfile(path, tmp_path / f"v{version}.db")))
-    newest = made_by_version(folder / "2026-11-01_090000_manual.db", latest)
+    newest = made_by_version(folder / "2026-02-01_090000_manual.db", latest)
 
     assert ctx.backup.slim_old_backups().slimmed == latest - 1
     assert newest.exists()

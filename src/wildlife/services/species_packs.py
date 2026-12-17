@@ -2,10 +2,11 @@
 
 docs/16-regions-plan.md, step 3. The packs are built and published by GitHub
 (.github/workflows/species-packs.yml). manifest.json, in Thicket's "species-packs"
-release, lists each pack with its address, size and SHA-256. A pack is offered only if
-its address is a release file of Thicket's GitHub account, and installed only if it
-matches, and only while "Allow online features" is on. Everything goes through
-services/online.py, which only connects to its approved hosts.
+release, lists each pack with its address, size and SHA-256, and whose data the packs
+hold (docs/36, section 7). A pack is offered only if its address is a release file of
+Thicket's GitHub account, and installed only if it matches, and only while "Allow online
+features" is on. Everything goes through services/online.py, which only connects to its
+approved hosts.
 """
 
 from __future__ import annotations
@@ -42,6 +43,9 @@ RELEASE_FILE = re.compile(
     rf"https://github\.com/nevermore1983/{_PART}/releases/download/{_PART}/{_PART}"
 )
 MAX_PACK = 30 * 1024 * 1024  # the biggest pack, Brazil's, is ~5 MB (Dec 2026)
+# The pack list's credits (docs/36, section 7): at most this many, each this long at most
+MAX_CREDITS = 10
+MAX_CREDIT = 200
 Progress = Callable[[str, float], None]
 
 
@@ -58,6 +62,7 @@ class Pack:
     sha256: str
     url: str
     version: str  # the manifest's date
+    credits: tuple[str, ...] = ()  # whose data it holds: none for GBIF's alone, as before
 
 
 class SpeciesPacks:
@@ -89,6 +94,7 @@ class SpeciesPacks:
             raise PackError(
                 "These species packs need a newer version of Thicket. Please update Thicket."
             )
+        credits = read_credits(manifest.get("credits"))
         packs = []
         for p in manifest.get("packs", []):
             try:
@@ -101,6 +107,7 @@ class SpeciesPacks:
                         p["sha256"],
                         p["url"],
                         manifest.get("created", ""),
+                        credits,
                     )
                 )
             except (KeyError, TypeError, ValueError):
@@ -147,6 +154,7 @@ class SpeciesPacks:
             pack.name,
             pack.version,
             lambda step, f: progress(step, 0.1 + 0.9 * f),
+            pack.credits,
         )
         log.info("Species pack %s (%s) installed: %s species", pack.name, pack.version, f"{n:,}")
         return n
@@ -157,6 +165,29 @@ class SpeciesPacks:
                 "Species packs are downloaded from the internet. Turn on "
                 "“Allow online features” in Settings first."
             )
+
+
+def read_credits(listed: object) -> tuple[str, ...]:
+    """The pack list's credits: short plain texts, shown in Settings as they are ("GBIF.org
+    and the GBIF Backbone Taxonomy, CC BY 4.0", ...). Anything else, none: the packs are
+    then credited to GBIF, as before 1.17.0."""
+    if listed is None:
+        return ()
+    if (
+        isinstance(listed, list)
+        and 0 < len(listed) <= MAX_CREDITS
+        and all(
+            isinstance(c, str)
+            and c.strip()
+            and len(c) <= MAX_CREDIT
+            and c.isprintable()
+            and not {"<", ">"} & set(c)  # never markup
+            for c in listed
+        )
+    ):
+        return tuple(c.strip() for c in listed)
+    log.warning("Left out the pack list's credits, which aren't short plain texts: %r", listed)
+    return ()
 
 
 def _records(data: bytes, pack: Pack) -> list[dict]:

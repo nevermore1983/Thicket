@@ -70,6 +70,13 @@ COL_SOURCE = "Catalogue of Life"
 WIKIDATA_SOURCE = "Wikidata"
 WIKIPEDIA_SOURCE = "Wikipedia"
 TIERS = {WIKIDATA_SOURCE: 2, WIKIPEDIA_SOURCE: 3}  # the order names are written in
+# The sources as Thicket shows them in Settings, after GBIF's, word for word (docs/36,
+# section 7): short, as the file's citation gives the details
+CREDITS = (
+    "IOC World Bird List, multilingual version, CC BY 3.0",
+    "Catalogue of Life, CC BY 4.0",
+    "Wikidata, CC0",
+)
 APOSTROPHE = str.maketrans({"’": "'"})  # "Verdier d’Europe": typed with ', so found
 INVISIBLE = str.maketrans({"\ufeff": None, "\u00ad": None})  # a byte-order mark, a soft hyphen
 # Characters no font shows: private ones some Chinese sources use for rare characters
@@ -696,6 +703,7 @@ def main() -> None:
         "what": "Species names in the regions' languages from sources newer than GBIF's "
         "Backbone, for the species packs (scripts/build_extra_names.py, docs/36)",
         "citation": "Names in more languages: " + "; ".join(citations) + ".",
+        "credits": list(CREDITS),
         "inputs": {
             args.ioc.name: sha256(args.ioc),
             args.col.name: sha256(args.col),

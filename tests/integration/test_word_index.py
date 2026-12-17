@@ -19,6 +19,7 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
 
 # What a short search matches today: a name, or a word in it, starting with the text
+LATEST = migrate.available_migrations()[-1].version  # what an upgrade goes to now
 WORD_START = "(name LIKE :q || '%' OR name LIKE '% ' || :q || '%' OR name LIKE '%-' || :q || '%')"
 SHORT = list(string.ascii_lowercase) + [
     "".join(p) for p in itertools.product(string.ascii_lowercase, repeat=2)
@@ -150,7 +151,7 @@ def test_upgrading_a_library_from_1_15_makes_both_indexes(paths):
     made_by_1_15(paths.database)
     ctx = AppContext.open(paths)  # upgrades, after a safety copy
     try:
-        assert ctx.schema_version == 11
+        assert ctx.schema_version == LATEST
         with ctx.db.connection() as conn:
             in_step(conn)
             assert "Robin" in by_index(conn, "ro")
@@ -158,7 +159,7 @@ def test_upgrading_a_library_from_1_15_makes_both_indexes(paths):
         ctx.close()
     assert "taxon_priority" in names_in(paths.database)
     (safety,) = paths.internal_backups.iterdir()
-    assert safety.name.endswith("before-upgrade-v10-to-v11.db")
+    assert safety.name.endswith(f"before-upgrade-v10-to-v{LATEST}.db")
 
 
 def test_only_an_upgrade_goes_through_while_upgrading(paths, tmp_path):
@@ -191,13 +192,13 @@ def test_the_upgrade_can_run_on_another_thread(paths):
     ctx = AppContext.open(paths, on_another_thread)
     try:
         ctx.set_today(TODAY)
-        assert ctx.schema_version == 11
+        assert ctx.schema_version == LATEST
         with ctx.db.connection() as conn:
             in_step(conn)
             assert "Robin" in by_index(conn, "ro")
         assert [s.display_name for s in ctx.sightings.page(SightingFilter())] == ["Robin"]
         assert ctx.catalogue.search("ro", 8)[0].matched_name == "Robin"  # yours, first
-        assert len(list(paths.internal_backups.glob("*before-upgrade-v10-to-v11*"))) == 1
+        assert len(list(paths.internal_backups.glob(f"*before-upgrade-v10-to-v{LATEST}*"))) == 1
     finally:
         ctx.close()
 
@@ -212,7 +213,7 @@ def test_a_backup_made_by_1_15_restores_and_upgrades(ctx, paths):
     again = AppContext.open(paths)
     try:
         again.set_today(TODAY)
-        assert again.schema_version == 11
+        assert again.schema_version == LATEST
         with again.db.connection() as conn:
             in_step(conn)
             assert "Robin" in by_index(conn, "ro")

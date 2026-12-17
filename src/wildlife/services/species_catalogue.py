@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from importlib import resources
 from pathlib import Path
 
@@ -130,12 +130,14 @@ class SpeciesCatalogue:
         name: str,
         version: str,
         progress: Progress = lambda s, f: None,
+        credits: Sequence[str] = (),
     ) -> int:
         """Add a region's species pack (from GBIF). Species already in your list are
-        linked, never copied; nothing is removed. Safe to run on a worker thread."""
+        linked, never copied; nothing is removed. `credits`: whose data it holds, as the
+        pack list says. Safe to run on a worker thread."""
         started = time.perf_counter()
         with self._db.transaction() as conn:
-            n = repo.install_pack(conn, records, region, name, "gbif", version, progress)
+            n = repo.install_pack(conn, records, region, name, "gbif", version, progress, credits)
         log.info(
             "Installed the %s pack: %s species in %.1f s",
             name,
@@ -159,6 +161,11 @@ class SpeciesCatalogue:
         """The species packs installed: region, name, source, version, taxa, installed_at."""
         with self._db.connection() as conn:
             return [dict(r) for r in repo.packs(conn)]
+
+    def pack_credits(self) -> list[str]:
+        """Whose data the regions' packs hold, each once (docs/36, section 7)."""
+        with self._db.connection() as conn:
+            return repo.pack_credits(conn)
 
     # ---- names in a region's own languages (docs/31-local-names-plan.md) ----------
     def names_language(self) -> str | None:

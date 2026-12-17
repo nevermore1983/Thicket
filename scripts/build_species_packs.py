@@ -130,6 +130,10 @@ CITATION = (
     "https://doi.org/{doi}. Names: GBIF Secretariat (2023), GBIF Backbone Taxonomy, "
     "checklist dataset, https://doi.org/10.15468/39omei, CC BY 4.0."
 )
+# Whose data the packs hold, as Thicket 1.17.0 and later show it in Settings, word for
+# word: GBIF's, then the newer names' sources (docs/36, section 7). The citation above, and
+# the website, give the details.
+CREDITS = ("GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0",)
 
 # English names: which source to trust first. Birders in the US use the Clements
 # Checklist (eBird's); in Europe, the IOC list is closer to British names. Then general
@@ -697,9 +701,10 @@ class ExtraNames:
 
 def read_extra_names(
     path: Path, wanted: set[int], languages: set[str]
-) -> tuple[str, dict[int, ExtraNames]]:
-    """(the file's citation, the wanted species' names in these languages) from the file
-    scripts/build_extra_names.py writes."""
+) -> tuple[dict, dict[int, ExtraNames]]:
+    """(what the file says about itself: its "citation" and its sources' "credits", the
+    wanted species' names in these languages) from the file scripts/build_extra_names.py
+    writes."""
     extra: dict[int, ExtraNames] = {}
     with gzip.open(path, "rt", encoding="utf-8") as f:
         about = json.loads(next(f))["about"]
@@ -716,7 +721,7 @@ def read_extra_names(
                 else:
                     kind = names.titles if source == WIKIPEDIA else names.more
                 kind.setdefault(language, []).append(Candidate(name, source))
-    return about["citation"], extra
+    return about, extra
 
 
 def ioc_columns(ioc: dict[str, list[Candidate]], region: str) -> dict[str, list[Candidate]]:
@@ -1405,9 +1410,10 @@ def main() -> None:
     print(f"{elapsed()} Reading the Backbone for {len(wanted):,} species…", flush=True)
     taxa, synonyms, names, local, older = read_backbone(args.backbone, wanted, languages)
     votes = case_votes(local.values())
-    extra_citation, extra = "", {}
+    extra_citation, extra_credits, extra = "", [], {}
     if args.extra_names:
-        extra_citation, extra = read_extra_names(args.extra_names, wanted, languages)
+        about, extra = read_extra_names(args.extra_names, wanted, languages)
+        extra_citation, extra_credits = about["citation"], about["credits"]
         print(f"{elapsed()}   newer names for {len(extra):,} of them", flush=True)
     missing = wanted - taxa.keys()
     pages = species_pages(sorted(missing))  # newer than the Backbone file: ask GBIF
@@ -1453,6 +1459,7 @@ def main() -> None:
                 ],
             )
         ),
+        "credits": [*CREDITS, *extra_credits],
         "backbone_sha256": backbone_sha,
         **({"extra_names_sha256": sha_of(args.extra_names)} if args.extra_names else {}),
         "min_records": args.min_records,

@@ -14,6 +14,8 @@ All these names come from one place: GBIF's Backbone Taxonomy of 2023. This plan
 
 **Found along the way (17 Dec):** French and German names that GBIF calls English. Fixed in the builder: section 13.
 
+**Step 3 done (17 Dec):** Thicket 1.17.0 shows the credits the pack list gives: section 14. Released as 1.17.0; the packs that need its credits come at step 4.
+
 ---
 
 ## 1. What you'd get
@@ -455,3 +457,29 @@ Ignoring the lists completely would call the Llama "Guanaco", another species: t
 ### 13.5 When packs change
 
 At the next packs run (step 4), together with the newer names.
+
+## 14. Step 3 results (17 Dec)
+
+### 14.1 What was built
+
+- **The pack list gains `credits`:** short texts Thicket shows word for word. GBIF's comes first, then the newer names' sources: "IOC World Bird List, multilingual version, CC BY 3.0", "Catalogue of Life, CC BY 4.0", "Wikidata, CC0". The long `citation`, with its links, stays for the website.
+- **The names file carries its sources' credits**, and the builder adds them to the pack list. Its names are unchanged; its SHA-256 is now 802817c5….
+- **Thicket 1.17.0 keeps each pack's credits** when it installs the pack (data file version 12). Settings › Data › Species list and About show each source once. A pack installed before 1.17.0, or from a list without credits, keeps GBIF's credit.
+- **Thicket only shows short plain texts:** at most 10, each up to 200 characters, on one line, with no markup. Anything else, and the packs are credited to GBIF alone, as before.
+- **The pack checker** fails a packs run whose credits Thicket wouldn't show, or one that uses newer names without crediting them.
+
+### 14.2 Checks
+
+- **Tests:** 15 new ones; all 1,047 pass. 18 deliberate breaks, all caught.
+- **The update when 1.17.0 first starts**, on invented libraries: 2.3 s with the UK list (86 MB), 16 s with ten regions (433 MB). Nearly all of it is the usual safety copy.
+- **Local build:** the smoke test passed (7.1 s, map drawn), and the new data file version is in the app folder.
+
+### 14.3 Held for step 4
+
+- **The website's help page** will name the new sources. The website goes live with every push to GitHub, so that change waits until the packs with the new names are published. The draft, for the "names" section's first bullet:
+
+  > The names come from GBIF, the IOC World Bird List, Catalogue of Life and Wikidata. Some languages have many and others only a few. If there are none yet in your region's languages, Settings says so. Thicket 1.17.0 and later credit each source in Settings.
+
+### 14.4 Still open from 12.8
+
+- **Portuguese-speaking Africa and Timor-Leste**, and **the other bird name changes**. Both only change the builder, so they can be settled any time before step 4.

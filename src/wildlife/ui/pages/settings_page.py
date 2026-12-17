@@ -512,13 +512,12 @@ class SettingsPage(QWidget):
         self.refresh()
 
     def _pack_credit(self) -> str:
-        """GBIF's credit, once a region's species pack is added (its licence asks for it)."""
+        """The packs' credits, once a region's pack is added (their licences ask for them):
+        each source once, as the pack list gave them (docs/36, section 7)."""
         states = [p for p in self.ctx.catalogue.packs() if p["source"] == "gbif"]
         if not states:
             return ""
-        return (
-            f". Species packs ({len(states)}): GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
-        )
+        return f". Species packs ({len(states)}): " + "; ".join(self.ctx.catalogue.pack_credits())
 
     # ---- region (docs/16-regions-plan.md) ---------------------------------------
     def _region_rows(self) -> list[QWidget]:
