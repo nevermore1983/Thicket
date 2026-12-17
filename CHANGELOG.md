@@ -2,6 +2,12 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.17.0
+
+**Settings credits each source of your regions' species names.** Under **Settings › Data › Species list**, and in **About**, Thicket credits where the species packs you've added come from. Until now those words were written into Thicket, so they could only ever name GBIF. Now they come from the list of packs, each source once, so packs can take names from more sources, each asking to be credited, without a new version of Thicket. The regions you've added keep GBIF's credit until they're updated from a list that names more.
+
+- **A one-time update when 1.17.0 first starts,** after the usual safety copy of your data: your data file now keeps each region's credits. In testing it took about 2 seconds with the UK list, and about 16 seconds with ten regions, nearly all of it the safety copy.
+
 ## 1.16.1
 
 - **Species stay findable after a region is updated.** Each region's species list is rebuilt from GBIF's latest records, so an update can leave out a few rare species. When that happened, Thicket kept the species and your sightings of it, but took away all its names, so typing its name no longer found it. Between two test builds, 4 species left France's list, 10 left California's and 42 left China's. Now an update changes only the names of the species it contains. **Names already lost are given back** the first time 1.16.1 starts. Updating a region is also quicker: in testing, France's took about 5 s instead of 26–29 s.

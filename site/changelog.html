@@ -55,8 +55,15 @@
     <div class="wrap prose-layout prose-only">
       <div class="prose">
         <!-- changelog:start -->
+        <section id="v1-17-0">
+          <h2>1.17.0 <span class="version-tag">Latest</span></h2>
+          <p><strong>Settings credits each source of your regions' species names.</strong> Under <strong>Settings › Data › Species list</strong>, and in <strong>About</strong>, Thicket credits where the species packs you've added come from. Until now those words were written into Thicket, so they could only ever name GBIF. Now they come from the list of packs, each source once, so packs can take names from more sources, each asking to be credited, without a new version of Thicket. The regions you've added keep GBIF's credit until they're updated from a list that names more.</p>
+          <ul>
+            <li><strong>A one-time update when 1.17.0 first starts,</strong> after the usual safety copy of your data: your data file now keeps each region's credits. In testing it took about 2 seconds with the UK list, and about 16 seconds with ten regions, nearly all of it the safety copy.</li>
+          </ul>
+        </section>
         <section id="v1-16-1">
-          <h2>1.16.1 <span class="version-tag">Latest</span></h2>
+          <h2>1.16.1</h2>
           <ul>
             <li><strong>Species stay findable after a region is updated.</strong> Each region's species list is rebuilt from GBIF's latest records, so an update can leave out a few rare species. When that happened, Thicket kept the species and your sightings of it, but took away all its names, so typing its name no longer found it. Between two test builds, 4 species left France's list, 10 left California's and 42 left China's. Now an update changes only the names of the species it contains. <strong>Names already lost are given back</strong> the first time 1.16.1 starts. Updating a region is also quicker: in testing, France's took about 5 s instead of 26–29 s.</li>
             <li><strong>Closed windows no longer stay in memory.</strong> <strong>Add a region</strong>, <strong>Add photos to a sighting</strong> and the pop-up menus (the filter bar's, the map's right-click menu and <strong>Import</strong> on the Photos page) each stayed in memory, hidden, after closing, until Thicket closed. They're now freed when closed. If you close <strong>Add a region</strong> before the list of regions arrives, the late list is set aside.</li>
