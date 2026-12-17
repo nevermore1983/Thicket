@@ -10,7 +10,7 @@ All these names come from one place: GBIF's Backbone Taxonomy of 2023. This plan
 
 **Step 1 done (16 Dec):** results in section 11. **Your choices:** Brazil, Hong Kong and Macao keep today's bird names; Wikipedia titles are used, with the filter; go ahead with step 2.
 
-**Step 2 done (16 Dec):** the builder; results in section 12. **Waiting for your choices** in 12.8.
+**Step 2 done (16 Dec):** the builder; results in section 12. **Your choices (17 Dec):** Portuguese-speaking Africa and Timor-Leste keep today's bird names, like Brazil; the other changes go ahead; go ahead with step 3. Applied in 12.9.
 
 **Found along the way (17 Dec):** French and German names that GBIF calls English. Fixed in the builder: section 13.
 
@@ -350,7 +350,7 @@ Across all 194 regions with languages, **64.4% of records have a name in the reg
 
 ### 12.3 Names that change
 
-**Nothing changes for species that aren't birds.** For birds, **5,016 names change** to the IOC list's current ones. None change in Brazil, Hong Kong or Macao.
+**Nothing changes for species that aren't birds.** For birds, **5,016 names change** to the IOC list's current ones. None change in Brazil, Hong Kong or Macao. (After your choices: 3,837, with none in Portuguese-speaking Africa or Timor-Leste either. See 12.9.)
 
 | Language | Changes | Where |
 |---|---|---|
@@ -402,13 +402,23 @@ Most growth is real names: China's pack today has a Chinese name for 4% of its s
 
 ### 12.7 The review page
 
-`build/more-names-step2.md` (on your PC, never on GitHub) lists, region by region, every bird whose name would change, with today's name and the new one.
+`build/more-names-step2.md` (on your PC, never on GitHub) lists, region by region, every bird whose name would change, with today's name and the new one. Updated on 17 December for your choices: 3,837 changes.
 
 ### 12.8 Your choices
 
 1. **Portuguese-speaking Africa and Timor-Leste** (1,179 bird names): take the IOC list's current names as built, or keep today's as in Brazil, with the current list only filling gaps?
 2. **The other changes** (Arabic, French, Portugal, Chinese...): go ahead as you chose, or keep any other region's names?
 3. **Go ahead with step 3** (Thicket 1.17.0)?
+
+**Your answers (17 Dec):** keep today's names there; the other changes are OK; yes.
+
+### 12.9 Your choices, applied (17 Dec)
+
+- **The builder:** Angola, Mozambique, Guinea-Bissau, Cabo Verde, São Tomé and Príncipe and Timor-Leste joined Brazil, Hong Kong and Macao in `IOC_2021_KEPT`. Portugal is now the only region on the current list's Portuguese names. Its column there is Portugal's own.
+- **Bird names that change:** 3,837 (was 5,016). The 1,179 in those six regions are all gone, and nothing else changed: every other region's shown names are the same as in 12.3.
+- **No names lost:** the current list still fills the gaps there. Gaps filled stay at 502,432, and the share of records with a Portuguese name in those regions is the same as step 2 measured.
+- **Checks:** the test now covers all seven Portuguese-speaking regions and Portugal. 5 deliberate breaks, all caught (one is step 2's list, without Africa).
+- **Found while checking:** against today's published packs, Germany's and Spain's packs now differ in 97 and 27 species' search names. That's the family-list fix (section 13): it adds names like "Reh", "Feldhase", "Maulwurf", "Corzo" and "Gamo". The shown names stay the same.
 
 ## 13. Found along the way: French and German names called English (17 Dec)
 
@@ -480,6 +490,6 @@ At the next packs run (step 4), together with the newer names.
 
   > The names come from GBIF, the IOC World Bird List, Catalogue of Life and Wikidata. Some languages have many and others only a few. If there are none yet in your region's languages, Settings says so. Thicket 1.17.0 and later credit each source in Settings.
 
-### 14.4 Still open from 12.8
+### 14.4 Settled from 12.8 (17 Dec)
 
-- **Portuguese-speaking Africa and Timor-Leste**, and **the other bird name changes**. Both only change the builder, so they can be settled any time before step 4.
+- **Portuguese-speaking Africa and Timor-Leste** keep today's bird names, and **the other bird name changes** go ahead: 12.9.

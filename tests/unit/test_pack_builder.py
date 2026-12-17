@@ -541,10 +541,11 @@ def test_birds_take_the_ioc_lists_current_name_in_place_of_the_2021_lists():
     }
 
 
-def test_brazil_hong_kong_and_macao_keep_the_2021_lists_bird_names():
+def test_portuguese_speaking_regions_but_portugal_hong_kong_and_macao_keep_the_2021_lists_bird_names():
     from build_species_packs import IOC_2021_KEPT, ExtraNames, names_in_languages
 
-    assert sorted(IOC_2021_KEPT) == ["br", "hk", "mo"]
+    portuguese = ["ao", "br", "cv", "gw", "mz", "st", "tl"]  # all but Portugal (docs/36, 12.8)
+    assert sorted(IOC_2021_KEPT) == sorted([*portuguese, "hk", "mo"])
     sparrow = {"pt": [Candidate("pardal", IOC_2021)]}
     extra = ExtraNames(
         ioc={
@@ -552,11 +553,11 @@ def test_brazil_hong_kong_and_macao_keep_the_2021_lists_bird_names():
             "pt-PT": [Candidate("pardal-comum", IOC_NOW)],
         }
     )
-    ln, lp = names_in_languages(sparrow, an_area("br", ("pt",)), True, set(), extra=extra)
-    assert lp == {"pt": "Pardal"} and ln == ["Pardal", "Pardal-de-telhado"]
-    for region, name in (("pt", "Pardal-comum"), ("ao", "Pardal-de-telhado")):
-        shown = names_in_languages(sparrow, an_area(region, ("pt",)), True, set(), extra=extra)[1]
-        assert shown == {"pt": name}
+    for region in portuguese:
+        ln, lp = names_in_languages(sparrow, an_area(region, ("pt",)), True, set(), extra=extra)
+        assert lp == {"pt": "Pardal"} and ln == ["Pardal", "Pardal-de-telhado"], region
+    portugal = names_in_languages(sparrow, an_area("pt", ("pt",)), True, set(), extra=extra)
+    assert portugal[1] == {"pt": "Pardal-comum"}  # Portugal's own column of the current list
     # where Brazil has no name, the current list's fills the gap
     assert names_in_languages({}, an_area("br", ("pt",)), True, set(), extra=extra)[1] == {
         "pt": "Pardal-de-telhado"

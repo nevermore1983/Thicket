@@ -438,8 +438,9 @@ AGREED_FIRST = {LATIN_AMERICA: frozenset({"es"})}
 # where the 2021 list's (the Backbone's) stay and the current list only fills gaps: its
 # Portuguese names outside Portugal are now longer ones Brazil doesn't use ("Pardal" ->
 # "Pardal-de-telhado"), and its traditional Chinese ones mostly Taiwan's, not Hong Kong's
-# ("白胸翡翠" -> "蒼翡翠"). Chosen in docs/36 step 1.
-IOC_2021_KEPT = frozenset({"br", "hk", "mo"})
+# ("白胸翡翠" -> "蒼翡翠"). Chosen in docs/36: Brazil, Hong Kong and Macao in step 1; the
+# other Portuguese-speaking regions, in Africa and Timor-Leste, after step 2 (section 12.8).
+IOC_2021_KEPT = frozenset({"br", "hk", "mo", "ao", "mz", "gw", "cv", "st", "tl"})
 # Languages not written in Latin letters: a "name" in Latin letters there is a
 # transcription ("Da xióngmāo" as Chinese for the Giant Panda), left out
 NOT_LATIN = frozenset(
