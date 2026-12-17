@@ -14,6 +14,7 @@ from build_species_packs import (
     choose_names,
     is_hybrid_cross,
     lineage,
+    only_english,
     record,
     tidy,
     wants_a_name,
@@ -56,6 +57,100 @@ def test_other_groups_prefer_general_lists_and_us_names():
     ]
     assert choose_names(beech, is_bird=False)[0] == "European Beech"
     assert choose_names([], is_bird=False) == (None, [])
+
+
+def test_a_family_lists_french_german_and_spanish_names_are_not_english():
+    """GBIF's lists named after a mammal family give each species its English, French,
+    German and Spanish names, in that order, then more English ones, and call them all
+    English (docs/36, section 13)."""
+    fluffmouse = [
+        Candidate("Meadow Fluffmouse", "Muridae"),
+        Candidate("Souris duveteuse", "Muridae"),
+        Candidate("Meadow Fluffmouse", "Catalogue of Life Checklist"),  # in between
+        Candidate("Wiesenflauschmaus", "Muridae"),
+        Candidate("Ratón esponjoso", "Muridae"),
+        Candidate("Common Fluffmouse", "Muridae"),
+        Candidate("Fluffy Meadow Mouse", "Muridae"),
+    ]
+    kept = only_english(fluffmouse)
+    assert [c.name for c in kept] == [
+        "Meadow Fluffmouse",
+        "Meadow Fluffmouse",
+        "Common Fluffmouse",
+        "Fluffy Meadow Mouse",
+    ]
+    assert choose_names(kept, is_bird=False) == (
+        "Meadow Fluffmouse",
+        ["Common Fluffmouse", "Fluffy Meadow Mouse"],
+    )
+    # Each list counts its own names; other sources' are all kept, whatever their order
+    two_lists = [
+        Candidate("Hill Fluffmouse", "Cricetidae"),
+        Candidate("Hill Fluffmouse", "Muridae"),
+        Candidate("Souris des collines", "Cricetidae"),
+        Candidate("Souris des collines", "Muridae"),
+        Candidate("Upland Fluffmouse", "Mammal Species of the World"),
+        Candidate("Fluffmouse", "Mammal Species of the World"),
+        Candidate("Hill Mouse", "Mammal Species of the World"),
+    ]
+    assert [c.name for c in only_english(two_lists)] == [
+        "Hill Fluffmouse",
+        "Hill Fluffmouse",
+        "Upland Fluffmouse",
+        "Fluffmouse",
+        "Hill Mouse",
+    ]
+    # The snapping shrimps' list, one English name a species, is left as it is
+    shrimp = [Candidate("Dotted Snapping Shrimp", "Alpheidae")]
+    assert only_english(shrimp) == shrimp
+    assert only_english([]) == []
+
+
+def test_a_family_lists_name_that_another_source_gives_too_still_counts():
+    """A list's order is sometimes off (its English name 2nd). A name another source gives
+    too stays, and so does its vote: the name both give is the one shown."""
+    mole = [
+        Candidate("Bamboo Mole", "Catalogue of Life Checklist"),
+        Candidate("Valley Mole", "Catalogue of Life Checklist"),
+        Candidate("Topo del valle", "Talpidae"),  # its 1st name: can't be told apart (rare)
+        Candidate("valley mole", "Talpidae"),
+        Candidate("Taupe des vallées", "Talpidae"),
+        Candidate("Tal-Maulwurf", "Talpidae"),
+    ]
+    kept = only_english(mole)
+    assert [c.name for c in kept] == ["Bamboo Mole", "Valley Mole", "Topo del valle", "valley mole"]
+    assert choose_names(kept, is_bird=False)[0] == "Valley Mole"
+
+
+def test_the_backbones_english_names_leave_out_a_family_lists_other_languages(tmp_path):
+    """read_backbone() gives only_english()'s names, and a German name it took for English
+    is searched for as German again."""
+    import zipfile
+
+    import build_species_packs as b
+
+    path = tmp_path / "backbone.zip"
+    taxa = [
+        "taxonID\tacceptedNameUsageID\ttaxonomicStatus\ttaxonRank\tcanonicalName\tkingdom",
+        "7\t\taccepted\tspecies\tFluffomys pratensis\tAnimalia",
+    ]
+    names = [
+        "taxonID\tvernacularName\tlanguage\tcountryCode\tsource",
+        "7\tMeadow Fluffmouse\ten\t\tMuridae",
+        "7\tSouris duveteuse\ten\t\tMuridae",
+        "7\tWiesenflauschmaus\ten\t\tMuridae",
+        "7\tRatón esponjoso\ten\t\tMuridae",
+        "7\tCommon Fluffmouse\ten\t\tMuridae",
+        "7\tWiesenflauschmaus\tde\t\tA German list of mammals",
+    ]
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("Taxon.tsv", "\n".join(taxa) + "\n")
+        z.writestr("VernacularName.tsv", "\n".join(names) + "\n")
+    _, _, english, local, _ = b.read_backbone(path, {7}, {"de"})
+    assert [c.name for c in english[7]] == ["Meadow Fluffmouse", "Common Fluffmouse"]
+    assert english[8] == []  # any species: main() adds names from GBIF's species pages
+    in_german = {"de": [c.name for c in local[7]["de"]]}
+    assert b.local_names(in_german, ("de",), {c.name for c in english[7]}) == ["Wiesenflauschmaus"]
 
 
 def test_a_record_is_in_the_uk_lists_format():
@@ -272,7 +367,7 @@ def test_latin_americas_spanish_bird_names_are_the_ones_most_sources_agree_on():
     agreed = AGREED_FIRST.get(mexico.group, frozenset())
     assert local_preferred(sparrow, ("es",), "mx", True, None, agreed) == {"es": "Gorrión casero"}
     assert local_preferred(sparrow, ("es",), "es", True) == {"es": "Gorrión común"}  # Spain
-    assert agreed == {"es"}  # Portuguese and the rest take the IOC list's, as in Brazil
+    assert agreed == {"es"}  # Portuguese and the rest take the IOC list's
 
 
 def test_capitals_follow_how_the_language_writes_its_names():
@@ -346,6 +441,254 @@ def test_a_packs_shown_local_names_one_per_language():
         "fr": "Canard siffleur",
         "nl": "Smient",
     }
+
+
+# ---- names from newer sources (docs/36) ---------------------------------------------------
+IOC_2021 = "Multilingual IOC World Bird List, v11.2"  # the Backbone's
+IOC_NOW = "Multilingual IOC World Bird List, v15.2"
+
+
+def an_area(region: str, languages: tuple[str, ...], group: str | None = None):
+    from build_species_packs import Area
+
+    from wildlife.domain.regions import EUROPE, REGIONS
+
+    known = REGIONS.get(region)
+    return Area(region, region, (), group or (known.group if known else EUROPE), languages)
+
+
+def test_a_name_with_a_character_no_font_shows_is_never_used():
+    from build_species_packs import local_names, local_preferred
+
+    laughingthrush = {
+        "zh": [
+            Candidate("橙翅噪鶥\ue00e", "A list"),
+            Candidate("橙翅噪鶥\ue00e", "B list"),  # two sources agree, but it's a box
+            Candidate("橙翅噪鹛", "C list"),
+        ]
+    }
+    assert local_preferred(laughingthrush, ("zh",), "cn", True) == {"zh": "橙翅噪鹛"}
+    texts = {"zh": [c.name for c in laughingthrush["zh"]]}
+    assert local_names(texts, ("zh",), set()) == ["橙翅噪鹛"]
+
+
+def test_serbian_names_are_in_latin_letters_only():
+    from build_species_packs import fits_script
+
+    assert fits_script("Crvendać", "sr", "rs") and not fits_script("Црвендаћ", "sr", "rs")
+    assert fits_script("Зарянка", "ru", "ru")  # other languages in Cyrillic as before
+
+
+def test_each_region_takes_the_ioc_lists_column_for_it():
+    from build_species_packs import ioc_columns
+
+    ioc = {
+        "zh": [Candidate("蛇雕", IOC_NOW)],  # written the same in both scripts
+        "zh-Hant": [Candidate("大冠鷲", IOC_NOW)],
+        "pt": [Candidate("Pardal-de-telhado", IOC_NOW)],
+        "pt-PT": [Candidate("Pardal-comum", IOC_NOW)],
+        "ja": [Candidate("カンムリワシ", IOC_NOW)],
+    }
+    assert ioc_columns(ioc, "cn") == {
+        "zh": [Candidate("蛇雕", IOC_NOW)],
+        "pt": [Candidate("Pardal-de-telhado", IOC_NOW)],
+        "ja": [Candidate("カンムリワシ", IOC_NOW)],
+    }
+    assert ioc_columns(ioc, "tw")["zh"] == [Candidate("大冠鷲", IOC_NOW)]
+    assert ioc_columns(ioc, "hk")["zh"] == [Candidate("大冠鷲", IOC_NOW)]
+    assert ioc_columns(ioc, "pt")["pt"] == [Candidate("Pardal-comum", IOC_NOW)]  # Portugal
+    assert ioc_columns(ioc, "ao")["pt"] == [Candidate("Pardal-de-telhado", IOC_NOW)]  # Angola
+    # no traditional name: none, not the mainland's
+    assert "zh" not in ioc_columns({"zh": [Candidate("蛇雕", IOC_NOW)]}, "tw")
+
+
+def test_birds_take_the_ioc_lists_current_name_in_place_of_the_2021_lists():
+    from build_species_packs import ExtraNames, names_in_languages
+
+    others = [Candidate("Großer Brachvogel", source) for source in "ABCDE"]
+    curlew = {"de": [Candidate("Großer Brachvogel", IOC_2021), *others]}
+    extra = ExtraNames(ioc={"de": [Candidate("Brachvogel", IOC_NOW)]})
+    germany = an_area("de", ("de",))
+    ln, lp = names_in_languages(curlew, germany, True, {"Eurasian Curlew"}, extra=extra)
+    # six sources agree on the old name, so it's replaced, not just added
+    assert lp == {"de": "Brachvogel"}
+    assert ln == ["Großer Brachvogel", "Brachvogel"]  # both found by search
+    # a language the current list doesn't name it in keeps the 2021 list's name
+    extra = ExtraNames(ioc={"fr": [Candidate("Courlis cendré", IOC_NOW)]})
+    assert names_in_languages(curlew, germany, True, set(), extra=extra)[1] == {
+        "de": "Großer Brachvogel"
+    }
+    # Norwegian's three codes are one language
+    robin = {"nb": [Candidate("Rødstrupe", IOC_2021), Candidate("Rødstrupe", "A")]}
+    extra = ExtraNames(ioc={"no": [Candidate("Raudstrupe", IOC_NOW)]})
+    norway = an_area("no", ("no", "nb", "nn"))
+    assert names_in_languages(robin, norway, True, set(), extra=extra)[1] == {"no": "Raudstrupe"}
+    # ... but not by a name that can't be shown there: the old one stays
+    shrike_babbler = {
+        "pl": [Candidate("Wróbel", IOC_2021)],
+        "zh": [Candidate("红翅贝鸟鹛", IOC_2021)],
+    }
+    extra = ExtraNames(
+        ioc={
+            "pl": [Candidate("wróbel (zwyczajny)", IOC_NOW)],  # brackets: never shown
+            "zh": [Candidate("爪哇红翅鵙鹛", IOC_NOW)],  # 鵙: traditional, not for China
+        }
+    )
+    china = an_area("cn", ("zh", "pl"))
+    assert names_in_languages(shrike_babbler, china, True, set(), extra=extra)[1] == {
+        "zh": "红翅贝鸟鹛",
+        "pl": "Wróbel",
+    }
+
+
+def test_brazil_hong_kong_and_macao_keep_the_2021_lists_bird_names():
+    from build_species_packs import IOC_2021_KEPT, ExtraNames, names_in_languages
+
+    assert sorted(IOC_2021_KEPT) == ["br", "hk", "mo"]
+    sparrow = {"pt": [Candidate("pardal", IOC_2021)]}
+    extra = ExtraNames(
+        ioc={
+            "pt": [Candidate("pardal-de-telhado", IOC_NOW)],
+            "pt-PT": [Candidate("pardal-comum", IOC_NOW)],
+        }
+    )
+    ln, lp = names_in_languages(sparrow, an_area("br", ("pt",)), True, set(), extra=extra)
+    assert lp == {"pt": "Pardal"} and ln == ["Pardal", "Pardal-de-telhado"]
+    for region, name in (("pt", "Pardal-comum"), ("ao", "Pardal-de-telhado")):
+        shown = names_in_languages(sparrow, an_area(region, ("pt",)), True, set(), extra=extra)[1]
+        assert shown == {"pt": name}
+    # where Brazil has no name, the current list's fills the gap
+    assert names_in_languages({}, an_area("br", ("pt",)), True, set(), extra=extra)[1] == {
+        "pt": "Pardal-de-telhado"
+    }
+    kingfisher = {"zh": [Candidate("白胸翡翠", IOC_2021)]}
+    extra = ExtraNames(ioc={"zh-Hant": [Candidate("蒼翡翠", IOC_NOW)]})
+    for region, name in (("hk", "白胸翡翠"), ("mo", "白胸翡翠"), ("tw", "蒼翡翠")):
+        shown = names_in_languages(kingfisher, an_area(region, ("zh",)), True, set(), extra=extra)
+        assert shown[1] == {"zh": name}
+
+
+def test_newer_sources_only_fill_gaps_then_wikipedia_titles_last():
+    from build_species_packs import WIKIPEDIA, ExtraNames, names_in_languages
+
+    hedgehog = {"de": [Candidate("Igel", "A red list")]}
+    extra = ExtraNames(
+        more={
+            "de": [Candidate("Braunbrustigel", f"Catalogue of Life: {i}") for i in range(3)],
+            "ja": [
+                Candidate("ヨーロッパハリネズミ", "Catalogue of Life: 1"),
+                Candidate("ナミハリネズミ", "Wikidata"),
+                Candidate("ナミハリネズミ", "Catalogue of Life: 2"),
+            ],
+        },
+        titles={
+            "ja": [Candidate("ハリネズミ", WIKIPEDIA)],
+            "ko": [Candidate("고슴도치", WIKIPEDIA)],
+        },
+    )
+    ln, lp = names_in_languages(
+        hedgehog, an_area("xx", ("de", "ja", "ko")), False, set(), extra=extra
+    )
+    # today's name stays, however many newer sources agree on another; a gap takes the
+    # name most of them agree on; a Wikipedia title only where nothing else has a name
+    assert lp == {"de": "Igel", "ja": "ナミハリネズミ", "ko": "고슴도치"}
+    assert ln == [
+        "Igel",
+        "Braunbrustigel",
+        "ヨーロッパハリネズミ",
+        "ナミハリネズミ",
+        "ハリネズミ",
+        "고슴도치",
+    ]
+    # a bird's gap takes the IOC list's name before others agreed on
+    extra = ExtraNames(
+        ioc={"ko": [Candidate("고슴도치새", IOC_NOW)]},
+        more={"ko": [Candidate("다른새", "Wikidata"), Candidate("다른새", "Catalogue of Life: 1")]},
+    )
+    assert names_in_languages({}, an_area("kr", ("ko",)), True, set(), extra=extra)[1] == {
+        "ko": "고슴도치새"
+    }
+    # search gets newer names only as the region writes them: no traditional ones in China
+    extra = ExtraNames(
+        more={
+            "zh": [
+                Candidate("苏里南石鲶", "Catalogue of Life"),
+                Candidate("蘇里南石鯰", "Wikidata"),
+            ]
+        }
+    )
+    china, taiwan = an_area("cn", ("zh",)), an_area("tw", ("zh",))
+    assert names_in_languages({}, china, False, set(), extra=extra)[0] == ["苏里南石鲶"]
+    assert names_in_languages({}, taiwan, False, set(), extra=extra)[0] == ["蘇里南石鯰"]
+    # ... but today's search names stay as they are
+    today = {"zh": [Candidate("蘇里南石鯰", "A list")]}
+    assert names_in_languages(today, china, False, set(), extra=extra)[0] == [
+        "蘇里南石鯰",
+        "苏里南石鲶",
+    ]
+    # Serbian in Latin letters, even if more sources write it in Cyrillic
+    extra = ExtraNames(
+        more={
+            "sr": [
+                Candidate("Црвендаћ", "Catalogue of Life: 1"),
+                Candidate("Црвендаћ", "Wikidata"),
+                Candidate("Crvendać", "Catalogue of Life: 2"),
+            ]
+        }
+    )
+    assert names_in_languages({}, an_area("rs", ("sr",)), True, set(), extra=extra)[1] == {
+        "sr": "Crvendać"
+    }
+
+
+def test_latin_americas_spanish_gaps_take_the_name_most_sources_agree_on():
+    from build_species_packs import ExtraNames, names_in_languages
+
+    extra = ExtraNames(
+        ioc={"es": [Candidate("Aura gallipavo", IOC_NOW)]},
+        more={
+            "es": [
+                Candidate("Zopilote aura", "Catalogue of Life: 1"),
+                Candidate("Zopilote aura", "Wikidata"),
+            ]
+        },
+    )
+    assert names_in_languages({}, an_area("mx", ("es",)), True, set(), extra=extra)[1] == {
+        "es": "Zopilote aura"
+    }
+    assert names_in_languages({}, an_area("es", ("es",)), True, set(), extra=extra)[1] == {
+        "es": "Aura gallipavo"  # Spain: the IOC list's, as for its other birds
+    }
+    # and Mexico's name today stays, though the IOC list now has a newer one
+    today = {
+        "es": [
+            Candidate("Zopilote aura", "A list from Mexico"),
+            Candidate("Zopilote aura", "A list from Argentina"),
+            Candidate("Aura gallipavo", IOC_2021),
+        ]
+    }
+    extra = ExtraNames(ioc={"es": [Candidate("Aura cabecirroja", IOC_NOW)]})
+    assert names_in_languages(today, an_area("mx", ("es",)), True, set(), extra=extra)[1] == {
+        "es": "Zopilote aura"
+    }
+
+
+def test_without_newer_names_a_species_names_are_as_before():
+    from build_species_packs import local_names, local_preferred, names_in_languages
+
+    belgium = {
+        "fr": [
+            Candidate("Rougegorge familier", "Belgian Species List"),
+            Candidate("Rouge-gorge", "A"),
+        ],
+        "nl": [Candidate("Roodborst", "Belgian Species List")],
+    }
+    languages = ("fr", "nl", "de")
+    ln, lp = names_in_languages(belgium, an_area("be", languages), True, {"Robin"})
+    assert lp == local_preferred(belgium, languages, "be", True)
+    texts = {lang: [c.name for c in cs] for lang, cs in belgium.items()}
+    assert ln == local_names(texts, languages, {"Robin"})
+    assert names_in_languages({}, an_area("be", languages), True, set()) == (None, None)
 
 
 def test_a_european_record_carries_its_local_names(tmp_path):

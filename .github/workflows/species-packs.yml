@@ -39,6 +39,10 @@ jobs:
       TAG: ${{ github.ref_name }}
       BACKBONE_URL: https://hosted-datasets.gbif.org/datasets/backbone/current/backbone.zip
       BACKBONE_SHA256: 2897887cc7fb6fe27188c5b0fa5ce2b14762b43c61ceecd1e3dfad25083f5770
+      # Names in more languages from newer sources, made by scripts/build_extra_names.py
+      # and published as a release of their own (docs/36). Left empty, packs are as before.
+      EXTRA_NAMES_URL: ""
+      EXTRA_NAMES_SHA256: ""
     steps:
       - name: Get the source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,11 +69,22 @@ jobs:
           echo "$BACKBONE_SHA256  local_data/gbif/backbone.zip" | sha256sum --check \
             || { echo "::error title=GBIF Backbone checksum::The file isn't the expected version"; exit 1; }
 
+      - name: Get the names from newer sources (checksum checked)
+        if: env.EXTRA_NAMES_URL != ''
+        run: |
+          mkdir -p local_data/names
+          curl -sSfL --retry 5 --retry-all-errors -o local_data/names/extra-names.jsonl.gz \
+            "$EXTRA_NAMES_URL" || { echo "::error title=Names download failed::curl exit $?"; exit 1; }
+          echo "$EXTRA_NAMES_SHA256  local_data/names/extra-names.jsonl.gz" | sha256sum --check \
+            || { echo "::error title=Names checksum::The file isn't the expected version"; exit 1; }
+
       - name: Build a pack for every region
         env:
           GBIF_USER: ${{ secrets.GBIF_USER }}
           GBIF_PASSWORD: ${{ secrets.GBIF_PASSWORD }}
-        run: uv run python scripts/build_species_packs.py --backbone local_data/gbif/backbone.zip --release "$TAG"
+        run: |
+          uv run python scripts/build_species_packs.py --backbone local_data/gbif/backbone.zip \
+            --release "$TAG" ${EXTRA_NAMES_URL:+--extra-names local_data/names/extra-names.jsonl.gz}
 
       - name: Get the list of packs Thicket uses now
         run: |

@@ -25,7 +25,9 @@ For each region:
    Latin America, Arabic, Swahili, Afrikaans and more in Africa, Chinese, Japanese,
    Hebrew, Malay and more in Asia and the Middle East, Fijian, Samoan, Tahitian and more
    in the Pacific... Each language's one name to show, if you choose it, is in "lp"
-   (docs/31-local-names-plan.md).
+   (docs/31-local-names-plan.md). With --extra-names, names from newer sources fill the
+   gaps, and birds take the IOC list's current names (docs/36-more-local-names-plan.md):
+   the file scripts/build_extra_names.py makes, pinned by its SHA-256 in the packs run.
 Output (in --out, default build/packs): fr.jsonl.gz, us-ca.jsonl.gz ... in the same
 record format as the UK list (so Thicket installs them with the same code), and lists
 of them with each pack's species count, size and SHA-256, which Thicket checks before
@@ -169,6 +171,33 @@ class Candidate:
     name: str
     source: str
     country: str = ""
+
+
+# GBIF's lists named after a mammal family ("Bovidae", "Pteropodidae"...) give each species
+# its English, French, German and Spanish names, in that order, then more English ones, and
+# call them all English: "Buntbock", "Ecureuil de Smith" (docs/36, section 13). The one list
+# of the kind that isn't a mammal one, "Alpheidae" (snapping shrimps), gives one or two
+# English names a species.
+FAMILY_LIST = re.compile(r"[A-Z][a-z]+idae")
+OTHER_LANGUAGES = (2, 3, 4)  # a family list's 2nd, 3rd and 4th names for a species
+
+
+def only_english(candidates: list[Candidate]) -> list[Candidate]:
+    """One species' English name candidates, all of them, in the Backbone file's order,
+    without the French, German and Spanish names GBIF's family lists give: a species' 2nd
+    to 4th names there, unless another source gives the same name. The lists' English names
+    stay: they agree with other sources' and so help choose the name to show (the Llama's).
+    (Only once: on what it gave, the 5th name would be the 2nd.)"""
+    elsewhere = {c.name.casefold() for c in candidates if not FAMILY_LIST.fullmatch(c.source)}
+    place: Counter[str] = Counter()
+    kept = []
+    for c in candidates:
+        if FAMILY_LIST.fullmatch(c.source):
+            place[c.source] += 1
+            if place[c.source] in OTHER_LANGUAGES and c.name.casefold() not in elsewhere:
+                continue
+        kept.append(c)
+    return kept
 
 
 @dataclass(frozen=True)
@@ -370,6 +399,8 @@ def local_names(
             name = " ".join(raw.split())
             if not name or any(ch in name for ch in "/(),;[]") or len(name) > 60:
                 continue
+            if not showable(name):
+                continue
             name = name[:1].upper() + name[1:]
             if name.lower() in seen:
                 continue
@@ -399,6 +430,12 @@ IOC_MULTILINGUAL = "Multilingual IOC World Bird List"
 # gallipavo"), so Latin America's birds take the name most sources agree on ("Zopilote
 # aura"). Chosen in docs/31 step 1.
 AGREED_FIRST = {LATIN_AMERICA: frozenset({"es"})}
+# With newer names (--extra-names), birds take the IOC list's current names, except here,
+# where the 2021 list's (the Backbone's) stay and the current list only fills gaps: its
+# Portuguese names outside Portugal are now longer ones Brazil doesn't use ("Pardal" ->
+# "Pardal-de-telhado"), and its traditional Chinese ones mostly Taiwan's, not Hong Kong's
+# ("白胸翡翠" -> "蒼翡翠"). Chosen in docs/36 step 1.
+IOC_2021_KEPT = frozenset({"br", "hk", "mo"})
 # Languages not written in Latin letters: a "name" in Latin letters there is a
 # transcription ("Da xióngmāo" as Chinese for the Giant Panda), left out
 NOT_LATIN = frozenset(
@@ -409,6 +446,9 @@ NOT_LATIN = frozenset(
     }
 )
 NO_SPACES = frozenset({"zh", "ja"})  # written without spaces: one is a mistake ("美 丽沙鳅")
+# Written in Latin letters only, so a pack doesn't mix two alphabets: Serbian, as the IOC
+# list and most of GBIF's and Catalogue of Life's names write it (docs/36 step 1)
+LATIN_ONLY = frozenset({"sr"})
 NORWEGIAN = ("no", "nb", "nn")  # GBIF's three codes for Norwegian: one choice, "no"
 # Another name in brackets after a Chinese or Japanese one: Taiwan's give the mainland's
 # (白頭翁〔白頭鵯〕), Japanese fish names an older one (ヒナハゼ（イチマツハゼ）)
@@ -429,7 +469,15 @@ def tidy_local(name: str) -> str | None:
     name = CJK_NOTE.sub("", " ".join(name.split()))
     if not name or any(ch in name for ch in "/(),;[]（）〔〕") or len(name) > 60:
         return None
+    if not showable(name):
+        return None
     return name[:1].upper() + name[1:]
+
+
+def showable(name: str) -> bool:
+    """Whether every character in a name can be shown: not a private one some Chinese
+    sources use for a rare character (橙翅噪鶥\ue00e, a box on screen), nor none at all."""
+    return not any(unicodedata.category(ch) in ("Co", "Cn") for ch in name)
 
 
 def _encodes(text: str, charset: str) -> bool:
@@ -442,7 +490,8 @@ def _encodes(text: str, charset: str) -> bool:
 
 def fits_script(name: str, language: str, region: str) -> bool:
     """Whether the name is written the way the region writes the language: without Latin
-    letters for Chinese, Japanese, Russian..., and for Chinese, in simplified characters
+    letters for Chinese, Japanese, Russian..., in Latin letters for Serbian (LATIN_ONLY),
+    and for Chinese, in simplified characters
     (China, Singapore, Malaysia) or traditional ones (Taiwan, Hong Kong, Macao). A
     traditional name fits Taiwan's character set (Big5); a simplified one has no character
     that only traditional Chinese uses (in Big5 but not the mainland's GB2312: 鴿, not 鸽).
@@ -450,6 +499,8 @@ def fits_script(name: str, language: str, region: str) -> bool:
     if language in NOT_LATIN and any("LATIN" in unicodedata.name(ch, "") for ch in name):
         return False
     if language in NO_SPACES and " " in name:
+        return False
+    if language in LATIN_ONLY and any("CYRILLIC" in unicodedata.name(ch, "") for ch in name):
         return False
     if language == "zh":
         if region in TRADITIONAL_CHINESE:
@@ -626,6 +677,133 @@ def local_preferred(
                 shown[code] = fix_capitals(name, code, votes or {}, is_bird)
                 break
     return shown
+
+
+# ---- names from newer sources (scripts/build_extra_names.py, docs/36) -------------------
+WIKIPEDIA = "Wikipedia"  # its titles: the last names to fall back on
+IOC_COLUMNS_OF_ITS_OWN = ("zh-Hant", "pt-PT")  # its traditional Chinese, Portugal's Portuguese
+
+
+@dataclass
+class ExtraNames:
+    """A species' names from sources newer than the Backbone, by language: the IOC list's
+    current ones (also under "zh-Hant" and "pt-PT"), Catalogue of Life's and Wikidata's
+    ("more"), and Wikipedia titles."""
+
+    ioc: dict[str, list[Candidate]] = field(default_factory=dict)
+    more: dict[str, list[Candidate]] = field(default_factory=dict)
+    titles: dict[str, list[Candidate]] = field(default_factory=dict)
+
+
+def read_extra_names(
+    path: Path, wanted: set[int], languages: set[str]
+) -> tuple[str, dict[int, ExtraNames]]:
+    """(the file's citation, the wanted species' names in these languages) from the file
+    scripts/build_extra_names.py writes."""
+    extra: dict[int, ExtraNames] = {}
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        about = json.loads(next(f))["about"]
+        for line in f:
+            species = json.loads(line)
+            if species["k"] not in wanted:
+                continue
+            names = extra.setdefault(species["k"], ExtraNames())
+            for language, name, source in species["n"]:
+                if language.split("-")[0] not in languages:
+                    continue
+                if source.startswith(IOC_MULTILINGUAL):
+                    kind = names.ioc
+                else:
+                    kind = names.titles if source == WIKIPEDIA else names.more
+                kind.setdefault(language, []).append(Candidate(name, source))
+    return about["citation"], extra
+
+
+def ioc_columns(ioc: dict[str, list[Candidate]], region: str) -> dict[str, list[Candidate]]:
+    """The IOC list's names a region uses: its traditional Chinese in Taiwan, Hong Kong and
+    Macao (a name written the same in both, like 蛇雕, would otherwise be the mainland's),
+    simplified elsewhere; Portugal's Portuguese in Portugal."""
+    out = {lang: cs for lang, cs in ioc.items() if lang not in IOC_COLUMNS_OF_ITS_OWN}
+    if region in TRADITIONAL_CHINESE:
+        out.pop("zh", None)
+        if "zh-Hant" in ioc:
+            out["zh"] = ioc["zh-Hant"]
+    if region == "pt" and "pt-PT" in ioc:
+        out["pt"] = ioc["pt-PT"]
+    return out
+
+
+def with_current_ioc(
+    by_language: dict[str, list[Candidate]],
+    ioc: dict[str, list[Candidate]],
+    region: str,
+    agreed_first: frozenset[str] = frozenset(),
+) -> dict[str, list[Candidate]]:
+    """A bird's names with the IOC list's current ones in place of the 2021 list's, in each
+    language the current list names it in (not `agreed_first` ones). Replaced, not added:
+    added, the old name would usually still win, more sources agreeing with it. Only if
+    one of the current names can be shown in the region: not "wróbel (zwyczajny)", nor
+    爪哇红翅鵙鹛 in China (鵙 is traditional), so the old name isn't lost for nothing."""
+    out = dict(by_language)
+    for language, candidates in ioc.items():
+        if language in agreed_first:
+            continue
+        if not any(_fits(c.name, language, region) for c in candidates):
+            continue
+        for lang in NORWEGIAN if language in NORWEGIAN else (language,):
+            if lang in out:
+                out[lang] = [c for c in out[lang] if not c.source.startswith(IOC_MULTILINGUAL)]
+        out[language] = [*out.get(language, []), *candidates]
+    return out
+
+
+def _fits(name: str, language: str, region: str) -> bool:
+    return bool(tidied := tidy_local(name)) and fits_script(tidied, language, region)
+
+
+def _code(language: str) -> str:
+    return "no" if language in NORWEGIAN else language
+
+
+def names_in_languages(
+    by_language: dict[str, list[Candidate]],
+    area: Area,
+    is_bird: bool,
+    english: set[str],
+    older: dict[str, list[Candidate]] | None = None,
+    extra: ExtraNames | None = None,
+    votes: dict[str, CaseVotes] | None = None,
+) -> tuple[list[str] | None, dict[str, str] | None]:
+    """A species' names in the region's languages: `ln`, for search, and `lp`, the one to
+    show in each (docs/31). The Backbone's names decide, as before, except that a bird
+    takes the IOC list's current name, unless the region keeps the 2021 list's
+    (IOC_2021_KEPT). Newer sources only fill gaps (docs/36): the IOC list's, then Catalogue
+    of Life's and Wikidata's together, then Wikipedia titles. In `agreed_first` languages
+    the IOC list's names join the second, where the name most sources agree on wins.
+    Search gets names from all of them, if written the region's way (not 蘇 in China)."""
+    agreed = AGREED_FIRST.get(area.group, frozenset())
+    ioc = ioc_columns(extra.ioc, area.region) if extra else {}
+    today = by_language
+    if is_bird and ioc and area.region not in IOC_2021_KEPT:
+        today = with_current_ioc(by_language, ioc, area.region, agreed)
+    shown = local_preferred(today, area.languages, area.region, is_bird, older, agreed, votes)
+    texts = {lang: [c.name for c in cs] for lang, cs in by_language.items()}
+    if extra:
+        first = {lang: cs for lang, cs in ioc.items() if lang not in agreed}
+        second = dict(extra.more)
+        for lang, cs in ioc.items():
+            if lang in agreed:
+                second[lang] = [*cs, *second.get(lang, [])]
+        for tier in (first, second, extra.titles):
+            missing = tuple(lang for lang in area.languages if _code(lang) not in shown)
+            if not missing:
+                break
+            shown |= local_preferred(tier, missing, area.region, is_bird, None, agreed, votes)
+        for source in (ioc, extra.more, extra.titles):  # written the region's way only
+            for lang, cs in source.items():
+                fit = [c.name for c in cs if _fits(c.name, lang, area.region)]
+                texts.setdefault(lang, []).extend(fit)
+    return local_names(texts, area.languages, english) or None, shown or None
 
 
 def uk_names(path: Path | None = None) -> dict:
@@ -1036,12 +1214,12 @@ def read_backbone(
     dict[int, dict[str, list[Candidate]]],
     dict[int, dict[str, list[Candidate]]],
 ]:
-    """(species details, synonyms, English name candidates, names in other languages:
-    key -> language -> candidates, with their sources, and the same for names GBIF has
-    under the species' older scientific names) for the wanted keys. Older names count
-    only if the species kept its own word (Anas penelope -> Mareca penelope): a synonym
-    that changes it is too often another species' name (Rana esculenta, the Edible Frog,
-    under the Pool Frog)."""
+    """(species details, synonyms, English name candidates (only_english's), names in
+    other languages: key -> language -> candidates, with their sources, and the same for
+    names GBIF has under the species' older scientific names) for the wanted keys. Older
+    names count only if the species kept its own word (Anas penelope -> Mareca penelope):
+    a synonym that changes it is too often another species' name (Rana esculenta, the
+    Edible Frog, under the Pool Frog)."""
     taxa: dict[int, dict] = {}
     synonyms: dict[int, list[str]] = defaultdict(list)
     keys = {str(k) for k in wanted}
@@ -1082,6 +1260,7 @@ def read_backbone(
                 names[int(row["taxonID"])].append(candidate)
             elif row["language"] in languages:
                 local[int(row["taxonID"])][row["language"]].append(candidate)
+    names = defaultdict(list, {key: only_english(found) for key, found in names.items()})
     return taxa, synonyms, names, local, older
 
 
@@ -1190,6 +1369,11 @@ def main() -> None:
         "account in GBIF_USER and GBIF_PASSWORD)",
     )
     parser.add_argument(
+        "--extra-names",
+        type=Path,
+        help="names in the regions' languages from newer sources (scripts/build_extra_names.py)",
+    )
+    parser.add_argument(
         "--counts-only",
         action="store_true",
         help="just get the counts download ready and say its key and DOI",
@@ -1203,7 +1387,7 @@ def main() -> None:
         parser.error("--backbone is needed to build packs")
     table = fetch_download(download, ROOT / "build" / "gbif-counts")
 
-    backbone_sha = hashlib.sha256(args.backbone.read_bytes()).hexdigest()
+    backbone_sha = sha_of(args.backbone)
     areas = chosen_areas(args.regions)
     print(f"{len(areas)} regions", flush=True)
     run_started = time.perf_counter()
@@ -1221,6 +1405,10 @@ def main() -> None:
     print(f"{elapsed()} Reading the Backbone for {len(wanted):,} species…", flush=True)
     taxa, synonyms, names, local, older = read_backbone(args.backbone, wanted, languages)
     votes = case_votes(local.values())
+    extra_citation, extra = "", {}
+    if args.extra_names:
+        extra_citation, extra = read_extra_names(args.extra_names, wanted, languages)
+        print(f"{elapsed()}   newer names for {len(extra):,} of them", flush=True)
     missing = wanted - taxa.keys()
     pages = species_pages(sorted(missing))  # newer than the Backbone file: ask GBIF
     for key, info in pages.items():
@@ -1256,8 +1444,17 @@ def main() -> None:
         "format": FORMAT,
         "created": today,
         "source": "GBIF",
-        "citation": CITATION.format(date=download["created"][:10], doi=download["doi"]),
+        "citation": " ".join(
+            filter(
+                None,
+                [
+                    CITATION.format(date=download["created"][:10], doi=download["doi"]),
+                    extra_citation,
+                ],
+            )
+        ),
         "backbone_sha256": backbone_sha,
+        **({"extra_names_sha256": sha_of(args.extra_names)} if args.extra_names else {}),
         "min_records": args.min_records,
         "packs": [],
     }
@@ -1283,20 +1480,9 @@ def main() -> None:
                 maori = [c for c in names.get(k, []) if MACRON.search(c.name)]
                 by_language = {**by_language, "mi": [*by_language.get("mi", []), *maori]}
                 english -= {c.name for c in maori}
-            texts = {lang: [c.name for c in cs] for lang, cs in by_language.items()}
-            ln = local_names(texts, area.languages, english) or None
             is_bird = taxon.get("class") == "Aves"
-            lp = (
-                local_preferred(
-                    by_language,
-                    area.languages,
-                    area.region,
-                    is_bird,
-                    older.get(k),
-                    AGREED_FIRST.get(area.group, frozenset()),
-                    votes,
-                )
-                or None
+            ln, lp = names_in_languages(
+                by_language, area, is_bird, english, older.get(k), extra.get(k), votes
             )
             records.append(
                 record(key, n, taxon, syns, names.get(k, []), area.style, uk_name, ln, lp)
@@ -1324,6 +1510,14 @@ def main() -> None:
         )
     write_manifests(args.out, manifest)
     print(f"Done: {args.out}", flush=True)
+
+
+def sha_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 24):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def write_manifests(out: Path, manifest: dict) -> None:
