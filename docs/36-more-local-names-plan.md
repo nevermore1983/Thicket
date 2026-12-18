@@ -18,6 +18,10 @@ All these names come from one place: GBIF's Backbone Taxonomy of 2023. This plan
 
 **Step 4 started (17 Dec):** the names file is published as its own release, `names-2026-12-17` (not marked latest; SHA-256 `802817c5…`), and the packs run points at it. Next: the packs run, then checking the packs in the app.
 
+**Packs run done (17 Dec):** `packs-2026-12-3` passed every step in 1 h 48 min, and Thicket now offers its packs: 318 regions, none added or missing, 238 MB in all (226 MB before). The pack list credits GBIF, the IOC World Bird List, Catalogue of Life and Wikidata, and gives the names file's SHA-256. Species counts moved by at most 2% (newer GBIF records). Next: checking the packs in the app, then the help page.
+
+**Help page (18 Dec):** it names the four sources (the 14.3 draft), says "where there are names" in place of "where GBIF has the names" (five places), and tells you how to get the newer names for a region added before 17 December.
+
 ---
 
 ## 1. What you'd get
