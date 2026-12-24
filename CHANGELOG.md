@@ -2,6 +2,14 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.18.0
+
+**Rivers on the plain map.** The map built into Thicket shows when online maps are off, when there's no internet, or when you choose **Plain map**. Until now it had only land, large lakes, coasts and country borders, so inland there was little to recognise. Now it also draws the main rivers of the world, in blue: the greatest ones first, and more as you zoom in.
+
+- **It's for finding your way, not for detail.** Small rivers and streams aren't there, and close up a river is drawn only roughly where it runs. Britain has the Thames, Severn, Trent, Tay, Tweed and Great Ouse, but not the Tyne, Mersey or Clyde: they aren't in the map data Thicket uses, from Natural Earth. The online maps show far more.
+- **Nothing to turn on or download.** The app is about 2 MB bigger, and in testing the map was as fast as before.
+- **Settings no longer says "GBIF has no species names in … yet"** for a region with no names in its own languages. It now says that the region's species pack has none, as packs take names from other sources too.
+
 ## 1.17.0
 
 **Settings credits each source of your regions' species names.** Under **Settings › Data › Species list**, and in **About**, Thicket credits where the species packs you've added come from. Until now those words were written into Thicket, so they could only ever name GBIF. Now they come from the list of packs, each source once, so packs can take names from more sources, each asking to be credited, without a new version of Thicket. The regions you've added keep GBIF's credit until they're updated from a list that names more.

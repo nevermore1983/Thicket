@@ -55,8 +55,17 @@
     <div class="wrap prose-layout prose-only">
       <div class="prose">
         <!-- changelog:start -->
+        <section id="v1-18-0">
+          <h2>1.18.0 <span class="version-tag">Latest</span></h2>
+          <p><strong>Rivers on the plain map.</strong> The map built into Thicket shows when online maps are off, when there's no internet, or when you choose <strong>Plain map</strong>. Until now it had only land, large lakes, coasts and country borders, so inland there was little to recognise. Now it also draws the main rivers of the world, in blue: the greatest ones first, and more as you zoom in.</p>
+          <ul>
+            <li><strong>It's for finding your way, not for detail.</strong> Small rivers and streams aren't there, and close up a river is drawn only roughly where it runs. Britain has the Thames, Severn, Trent, Tay, Tweed and Great Ouse, but not the Tyne, Mersey or Clyde: they aren't in the map data Thicket uses, from Natural Earth. The online maps show far more.</li>
+            <li><strong>Nothing to turn on or download.</strong> The app is about 2 MB bigger, and in testing the map was as fast as before.</li>
+            <li><strong>Settings no longer says "GBIF has no species names in … yet"</strong> for a region with no names in its own languages. It now says that the region's species pack has none, as packs take names from other sources too.</li>
+          </ul>
+        </section>
         <section id="v1-17-0">
-          <h2>1.17.0 <span class="version-tag">Latest</span></h2>
+          <h2>1.17.0</h2>
           <p><strong>Settings credits each source of your regions' species names.</strong> Under <strong>Settings › Data › Species list</strong>, and in <strong>About</strong>, Thicket credits where the species packs you've added come from. Until now those words were written into Thicket, so they could only ever name GBIF. Now they come from the list of packs, each source once, so packs can take names from more sources, each asking to be credited, without a new version of Thicket. The regions you've added keep GBIF's credit until they're updated from a list that names more.</p>
           <ul>
             <li><strong>A one-time update when 1.17.0 first starts,</strong> after the usual safety copy of your data: your data file now keeps each region's credits. In testing it took about 2 seconds with the UK list, and about 16 seconds with ten regions, nearly all of it the safety copy.</li>

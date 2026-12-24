@@ -435,14 +435,14 @@ class MapPage(QWidget):
     def _update_banner(self) -> None:
         if not self._online_allowed():
             text = (
-                "Online maps are turned off in Settings, so the background is a plain map of coasts "
-                "and borders. Your sightings still show."
+                "Online maps are turned off in Settings, so the background is a plain map of coasts, "
+                "rivers and borders. Your sightings still show."
             )
         elif self.offline and self._resolved_basemap() != "plain":
             text = (
                 "No internet, so the detailed background map is unavailable. Your sightings "
-                "still show on a plain map of coasts and borders. Areas you've viewed before may "
-                "still appear."
+                "still show on a plain map of coasts, rivers and borders. Areas you've viewed "
+                "before may still appear."
             )
         elif self._nothing:
             text = (

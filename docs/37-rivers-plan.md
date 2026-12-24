@@ -6,7 +6,9 @@
 
 **Step 1 done (24 Dec):** results in section 9. **Your choice:** the main file and the biggest extras.
 
-**Step 2 done (24 Dec):** built in; results in section 10. Not released yet: that's step 3.
+**Step 2 done (24 Dec):** built in; results in section 10.
+
+**Step 3 prepared (24 Dec):** the words, the docs and the changelog for 1.18.0: section 11.
 
 Since 1.15.0, Thicket has a plain map of the whole world built in (docs/33-offline-world-map-plan.md). It shows when online maps are off, when there's no internet, or when you choose **Plain map**. It draws land, large lakes, coasts and country borders.
 
@@ -168,3 +170,10 @@ So rivers cost nothing you'd notice. They don't make the map faster, either: the
 Eleven deliberate breaks were each caught.
 
 **The packaged app** built and passed its smoke test, with the new tiles file inside.
+
+## 11. Step 3: words and release (24 Dec)
+
+- **In Thicket,** the five messages that said "a plain map of coasts and borders" now say "coasts, rivers and borders": two on the Map page, two in "Choose on map", and one in Settings.
+- **The website's** features and privacy pages say the same. They go live with the release, not before.
+- **docs/03 and docs/08** mention the rivers, and the tiles file's new size.
+- **The changelog** has 1.18.0: the rivers, which British ones are missing and why, and the Settings line from docs/36.

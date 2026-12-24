@@ -431,7 +431,7 @@ The web pages are **renderers only**. All data and decisions come from Python, a
 
 All JavaScript libraries are **bundled** in `ui/web/assets/vendor/`, so nothing loads from the internet. Pages and their data are served by a custom `wildlife://app/` URL handler in Python (`ui/web/scheme.py`), with no local web server and no open ports.
 
-**The offline world map (1.15.0, `docs/33-offline-world-map-plan.md`).** With online maps off or out of reach, the map draws Natural Earth's land, lakes, coasts and borders from vector map tiles inside Thicket: `ui/web/assets/world/world.mbtiles` (6.0 MB), made by `scripts/build_world_map.py`. Zoom levels 0–3 come from Natural Earth's lighter map and 4–7 from its finer one; closer in, MapLibre enlarges level 7. The page asks for `wildlife://app/world/{z}/{x}/{y}.pbf`, and `ui/web/world.py` reads that tile from the file, opened read-only. Open sea is an empty tile. The packaged app's smoke test reads the whole world's tile.
+**The offline world map (1.15.0, `docs/33-offline-world-map-plan.md`).** With online maps off or out of reach, the map draws Natural Earth's land, rivers (since 1.18.0, `docs/37-rivers-plan.md`), lakes, coasts and borders from vector map tiles inside Thicket: `ui/web/assets/world/world.mbtiles` (7.8 MB), made by `scripts/build_world_map.py`. Zoom levels 0–3 come from Natural Earth's lighter map and 4–7 from its finer one; closer in, MapLibre enlarges level 7. The page asks for `wildlife://app/world/{z}/{x}/{y}.pbf`, and `ui/web/world.py` reads that tile from the file, opened read-only. Open sea is an empty tile. The packaged app's smoke test reads the whole world's tile.
 
 ---
 
