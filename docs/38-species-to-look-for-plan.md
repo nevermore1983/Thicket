@@ -8,6 +8,8 @@
 
 **Step 2 done (24 Dec):** the list is on My species, and the Redpoll counts on the life list. Results in section 11.
 
+**Step 3 prepared (24 Dec):** the credit, the words and the changelog for 1.19.0: section 12.
+
 Thicket shows what you've seen. It doesn't show what you haven't, so it can't answer "what's common round here that I've never noticed?". This plan adds that: the most recorded species in your region that aren't on your life list, group by group.
 
 ---
@@ -176,3 +178,10 @@ The order hardly changes for most groups. Of the 100 most recorded birds, all 10
 - The packaged app passes its self-test.
 
 **Seen on the way, not changed:** in the smallest window (1,024 wide), the side panel runs about 40 pixels off the right-hand edge. 1.18.0 does the same.
+
+## 12. Step 3: words and release (24 Dec)
+
+- **The credit** is in Settings, under Data and in About: "Species to look for: GBIF.org (2026-12-24) UK occurrence records published under CC0 or CC BY 4.0". It's read from the numbers' own file, so it can't fall behind when they're remade.
+- **The website's** features page has a line about the list, and its help page a new section, "Species to look for". They go live when they're pushed, so they wait for the release.
+- **docs/03** lists the new files.
+- **The changelog** has 1.19.0: the list, what it can't tell you, the Redpoll, and the update on first start.

@@ -91,6 +91,7 @@ src/wildlife/
 │  ├─ validation.py         rules needing context: "not in the future", swapped lat/lon…
 │  ├─ geo.py                lat/lon ↔ OS grid ref, coordinate parsing, distances, uncertainty
 │  ├─ counting.py           "c. 200" / "50+" parsing
+│  ├─ look_for.py           species to look for: the groups, and what counts as seen
 │  └─ errors.py             WildlifeError → ValidationError, NotFoundError, ImportFileError, BackupError…
 │
 ├─ data/
@@ -101,6 +102,7 @@ src/wildlife/
 │  └─ repositories/         one module per table group; functions take a connection
 │     ├─ sightings.py   taxa.py   categories.py   places.py
 │     ├─ outings.py     photos.py settings.py     stats.py (read-only aggregates)
+│     └─ look_for.py    (read-only: the region's most recorded species, and yours)
 │
 ├─ services/
 │  ├─ events.py             EventHub: services publish "X changed"; listeners subscribe
@@ -108,7 +110,7 @@ src/wildlife/
 │  ├─ outings.py   places.py   settings.py
 │  ├─ species_catalogue.py  UKSI import/update, category rules, picker ranking, custom species
 │  ├─ search.py             global search (species, places, notes, outings, dates)
-│  ├─ stats.py              dashboard tiles, statistics page, life/year lists
+│  ├─ stats.py              dashboard tiles, statistics page, life/year lists, species to look for
 │  ├─ photos.py             import (copy, hash, EXIF), attach/detach, rotate, health check
 │  ├─ thumbnails.py         generate/load thumbnail cache
 │  ├─ backup.py             snapshot, verify, rotate, photo mirror, restore
@@ -130,7 +132,7 @@ src/wildlife/
 │  ├─ dialogs/              first_run · import_wizard · restore (only where a dialog is right)
 │  └─ web/                  bridge.py + assets/ (map.html, map.js, charts.html, charts.js, vendor/)
 │
-└─ resources/               species catalogue file, app icon, LICENSES/
+└─ resources/               species catalogue file, the UK's most recorded species, app icon, LICENSES/
 ```
 
 ### 3.1 What each kind of module looks like

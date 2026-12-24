@@ -137,7 +137,7 @@ def test_gbif_is_credited_once_a_state_is_added(window, qtbot):
         window.settings_page.refresh()
         return " ".join(label.text() for label in window.settings_page.findChildren(QLabel))
 
-    assert "GBIF.org" not in credits()
+    assert "Species packs (" not in credits()  # GBIF is there for the UK's numbers only
     add_california(window, qtbot)
     assert "Species packs (1): GBIF.org" in credits()
 
@@ -157,6 +157,18 @@ def test_settings_credits_the_sources_the_pack_list_names(window):
     texts = [label.text() for label in window.settings_page.findChildren(QLabel)]
     line = f"Species packs (2): {gbif}; Wikidata, CC0"
     assert sum(line in text for text in texts) == 2  # the species list's row, and About's
+
+
+def test_settings_credits_the_uks_numbers(window):
+    """The To look for list's (docs/38): in the species list's row, and in About."""
+    from PySide6.QtWidgets import QLabel
+
+    from wildlife.services.stats import uk_records_credit
+
+    credit = uk_records_credit()
+    assert credit.startswith("GBIF.org (20") and credit.endswith("CC0 or CC BY 4.0")
+    texts = [label.text() for label in window.settings_page.findChildren(QLabel)]
+    assert sum(f"Species to look for: {credit}" in text for text in texts) == 2
 
 
 # ---- Europe (docs/23-europe-packs-plan.md) --------------------------------------------

@@ -17,12 +17,21 @@ from wildlife.services.settings import SettingsService
 
 
 @cache
-def uk_records() -> dict[str, int]:
-    """The UK's most recorded species: UK list key -> GBIF records (docs/38; made by
-    scripts/build_uk_records.py)."""
+def _uk_file() -> dict:
+    """How often the UK's species are recorded (docs/38; scripts/build_uk_records.py)."""
     file = resources.files("wildlife.resources.species").joinpath("uk_records.json.gz")
-    groups = json.loads(gzip.decompress(file.read_bytes()))["groups"]
+    return json.loads(gzip.decompress(file.read_bytes()))
+
+
+def uk_records() -> dict[str, int]:
+    """The UK's most recorded species: UK list key -> GBIF records."""
+    groups = _uk_file()["groups"]
     return {key: records for species in groups.values() for key, records in species.items()}
+
+
+def uk_records_credit() -> str:
+    """Whose records uk_records counts, and their licences, as Settings credits them."""
+    return _uk_file()["source"]
 
 
 class StatsService:

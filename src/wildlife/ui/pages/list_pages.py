@@ -27,6 +27,7 @@ from wildlife.ui.components.common import EmptyState, button
 from wildlife.ui.components.tables import NameItem, NumberItem, filling, list_table
 from wildlife.ui.components.visuals import fmt_date, plural, swatch
 from wildlife.ui.pages.look_for import LookForView
+from wildlife.ui.regions import region_name
 from wildlife.ui.theme.manager import ThemeManager
 
 
@@ -203,8 +204,7 @@ class SpeciesPage(_ListPage):
         self.refresh()
 
     def _show_look_for(self) -> None:
-        code = self.ctx.catalogue.region()
-        region = next((p["name"] for p in self.ctx.catalogue.packs() if p["region"] == code), code)
+        region = region_name(self.ctx, self.ctx.catalogue.region())
         self.subtitle.setText(
             f"The most recorded species in your region ({region}) that "
             + (

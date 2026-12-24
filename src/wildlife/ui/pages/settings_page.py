@@ -32,6 +32,7 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.names import language_name, name_languages
 from wildlife.feedback import form_url
 from wildlife.services.import_history import SOURCE_NAMES
+from wildlife.services.stats import uk_records_credit
 from wildlife.ui.components.common import (
     Callout,
     Page,
@@ -270,7 +271,8 @@ class SettingsPage(QWidget):
             _row(
                 "Species list",
                 f"UK Species Inventory, version {ctx.catalogue.installed_version() or 'not installed'}"
-                " · Natural History Museum, CC BY 4.0" + self._pack_credit(),
+                " · Natural History Museum, CC BY 4.0"
+                f". Species to look for: {uk_records_credit()}" + self._pack_credit(),
                 QLabel(""),
             ),
         ]
@@ -285,7 +287,7 @@ class SettingsPage(QWidget):
                         f"Thicket {__version__}",
                         "Free software under the GNU General Public License v3 (LICENSE.txt "
                         f"in the program folder). Data format version {ctx.schema_version}. Species names: UK Species Inventory, Natural History "
-                        f"Museum (CC BY 4.0){self._pack_credit()}. Map data © OpenStreetMap contributors.",
+                        f"Museum (CC BY 4.0). Species to look for: {uk_records_credit()}{self._pack_credit()}. Map data © OpenStreetMap contributors.",
                         _pair(
                             button(
                                 "Keyboard shortcuts",

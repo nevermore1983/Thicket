@@ -2,6 +2,21 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.19.0
+
+**Species to look for.** Thicket has always shown what you've seen. Now it can also show what you haven't: the species recorded most in your region that aren't on your life list. On the **Species** page, open the menu at the top right and choose **To look for: never seen**, or **To look for: this year** for the ones you haven't seen this year.
+
+- **See how far you've got in each group,** such as "Birds 82/100": you've seen 82 of the 100 most recorded birds. Click a group to see only that one. Smaller groups have fewer than 100, as rarely recorded species are left out.
+- **It keeps itself up to date.** Record a species and it leaves the list. A species you weren't certain of stays, with a note. "Seen" follows the same rule as your life list, and seen anywhere in the world counts.
+- **It follows your region,** and the language you've chosen for names. The UK's numbers are built in, and each region's come with its species pack. It works offline.
+- **"Most recorded" isn't the same as easiest to find.** Some species are recorded a lot because they're surveyed a lot. The list covers the whole region and the whole year: it doesn't know where you are or what's in season.
+- **Add a sighting from a species' profile.** A species you haven't recorded now has an **Add sighting** button there.
+
+Also:
+
+- **The Redpoll counts on your life list.** The UK Species Inventory files it as a subspecies with no species above it, so Thicket never counted Redpolls, or Lesser Redpolls, as a species. Now it does, so your life list may grow by one. If a region's species pack had added its own Common Redpoll, the two become one, and keep all your sightings and notes.
+- **A one-time update when 1.19.0 first starts:** the UK species list is installed again, for the Redpoll. It takes a few seconds with the UK list, and in testing took about 11 seconds with ten regions.
+
 ## 1.18.0
 
 **Rivers on the plain map.** The map built into Thicket shows when online maps are off, when there's no internet, or when you choose **Plain map**. Until now it had only land, large lakes, coasts and country borders, so inland there was little to recognise. Now it also draws the main rivers of the world, in blue: the greatest ones first, and more as you zoom in.
