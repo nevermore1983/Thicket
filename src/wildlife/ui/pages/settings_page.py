@@ -596,7 +596,7 @@ class SettingsPage(QWidget):
         english.setProperty("role", "muted")
         return _row(
             "Names",
-            f"GBIF has no species names in {listed} for {where} yet, so they're in English.",
+            f"{where}'s species pack has no names in {listed} yet, so its species are in English.",
             english,
         )
 

@@ -22,6 +22,8 @@ All these names come from one place: GBIF's Backbone Taxonomy of 2023. This plan
 
 **Help page (18 Dec):** it names the four sources (the 14.3 draft), says "where there are names" in place of "where GBIF has the names" (five places), and tells you how to get the newer names for a region added before 17 December.
 
+**Step 4 done (24 Dec):** updating a region to the new packs, checked with Thicket's own code: section 15. This plan is finished.
+
 ---
 
 ## 1. What you'd get
@@ -499,3 +501,23 @@ At the next packs run (step 4), together with the newer names.
 ### 14.4 Settled from 12.8 (17 Dec)
 
 - **Portuguese-speaking Africa and Timor-Leste** keep today's bird names, and **the other bird name changes** go ahead: 12.9.
+
+## 15. Step 4 results (24 Dec)
+
+The names file and the packs were published on 17 December (`names-2026-12-17`, `packs-2026-12-3`), and the help page on 18 December.
+
+**Checked in two throwaway libraries,** each with the UK list and one region. Thicket's own code added the 5 December pack, then downloaded the 17 December one from GitHub and updated:
+
+| | South Korea | Germany |
+|---|---:|---:|
+| Species named in the region's language, before | 792 | 14,726 |
+| After | 13,528 | 19,731 |
+| Names that changed | 0 | 78 |
+| Names lost | 0 | 0 |
+
+- **Germany's 78 changes** are all birds, and all on the review page approved on 17 December (12.9).
+- **60 test sightings in each** were identical afterwards, in every column. The region and its names choice were kept.
+- **The new names show and can be searched:** 30 of 30 tried in each.
+- **Settings** credits GBIF, the IOC World Bird List, Catalogue of Life and Wikidata.
+
+**One line in Settings changed,** for the next release. "GBIF has no species names in Swahili for Kenya yet" is now "Kenya's species pack has no names in Swahili yet": names come from four sources, and a pack added before 17 December may lack names that the newer one has.

@@ -100,7 +100,7 @@ def test_a_region_without_names_in_its_language_says_so(window):
     ctx.catalogue.set_region("ke")
     window.settings_page.refresh()
     assert names_row(window.settings_page) is None
-    assert "GBIF has no species names in Swahili for Kenya yet" in texts(window.settings_page)
+    assert "Kenya's species pack has no names in Swahili yet" in texts(window.settings_page)
 
 
 def test_the_profile_and_picker_show_the_other_name(window, qtbot):
