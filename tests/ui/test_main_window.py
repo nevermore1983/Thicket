@@ -66,6 +66,11 @@ def test_the_side_panel_fits_the_smallest_window(window, qtbot):
 def test_the_side_panel_fits_at_every_width(window, qtbot, outing):
     """Windows a little wider than the smallest, where the sidebar's labels come back; and
     during an outing, whose button in the top bar needs room."""
+    # Windows keeps a window within the screen, and GitHub's is about 1,024 px wide. One
+    # with a maximum size of its own may be wider.
+    window.setMaximumSize(4000, 4000)
+    window.resize(1360, 860)
+    assert window.width() == 1360
     if outing:
         window.ctx.outings.start(title="A walk with quite a long name along the river")
         qtbot.waitUntil(window.outing_chip.isVisible, timeout=2000)
@@ -74,6 +79,7 @@ def test_the_side_panel_fits_at_every_width(window, qtbot, outing):
     assert button.text() == "Map"  # 1,360 px: room for all
     for width in range(1200, 1023, -4):
         window.resize(width, 640)
+        assert window.width() == width
         assert button.text() == ("Map" if width >= 1108 else ""), width
         qtbot.waitUntil(lambda: panel_fits(window), timeout=1000)
     window.resize(1360, 860)

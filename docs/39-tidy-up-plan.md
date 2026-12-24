@@ -8,7 +8,7 @@
 
 **Step 2 done (24 Dec):** the pack builder (sections 7 to 9).
 
-**Step 3 prepared (24 Dec):** 1.19.1 (section 9).
+**Step 3 prepared (24 Dec):** 1.19.2 (sections 9 and 10).
 
 Three small problems turned up while building the last few features:
 
@@ -150,3 +150,9 @@ The ones added have so few records that more of them will be mistakes or strays,
 - **The builder** counts every record again. The licence filter and its safeguard are gone; the capitals fix stays.
 - **The credit** the builder writes for new packs is now word for word what 1.19.1 shows for today's: "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0 (some record counts CC BY-NC 4.0)". So it appears once, whichever packs you have.
 - **No new packs for now.** The capitals are the only change they'd bring, so that waits until the packs are next built.
+
+## 10. Why it's 1.19.2 (24 Dec)
+
+The run for 1.19.1 stopped at the tests, so it was never published. The app was fine; a new test wasn't. It asked for a window 1,360 pixels wide, but Windows keeps a window within the screen, and the screen of GitHub's test machine is smaller than that. The test now lifts that limit, and checks it got the width it asked for.
+
+The tag v1.19.1 stays on GitHub, without a release.

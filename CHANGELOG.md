@@ -2,13 +2,15 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
-## 1.19.1
+## 1.19.2
 
 **The side panel fits small windows, and the region packs' credits are complete.**
 
 - **The side panel no longer runs off the edge of a small window.** In the smallest one, 42 pixels of it were cut off on the right. Now the sidebar shrinks to icons while the panel is open and space is short, and comes back when you close it. In windows wider than about 1,100 pixels nothing changes.
 - **The region packs' credit says that some of the records they count are non-commercial.** The packs count how often each species is recorded, from GBIF. Some of those records are licensed CC BY-NC 4.0, and Settings didn't say so. The packs themselves haven't changed. The UK's numbers, built into Thicket, count only openly licensed records.
 - **The third-party notices** in the program folder now credit the UK's record counts too, and cover every region's pack.
+
+There's no 1.19.1: a fault in one of its automatic tests stopped it before it was published.
 
 ## 1.19.0
 
