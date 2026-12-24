@@ -8,7 +8,7 @@
 
 **Step 2 done (24 Dec):** built in; results in section 10.
 
-**Step 3 prepared (24 Dec):** the words, the docs and the changelog for 1.18.0: section 11.
+**Step 3 done (24 Dec):** the words, the docs and the changelog: section 11. **Released as 1.18.0** the same day.
 
 Since 1.15.0, Thicket has a plain map of the whole world built in (docs/33-offline-world-map-plan.md). It shows when online maps are off, when there's no internet, or when you choose **Plain map**. It draws land, large lakes, coasts and country borders.
 
