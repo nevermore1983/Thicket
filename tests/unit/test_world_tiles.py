@@ -1,6 +1,6 @@
 """The offline map's tiles as built: src/wildlife/ui/web/assets/world/world.mbtiles.
 
-scripts/build_world_map.py makes the file from Natural Earth's maps (docs/33, section 7),
+scripts/build_world_map.py makes the file from Natural Earth's maps (docs/33, section 7; docs/37),
 and tests/unit/test_build_world_map.py tests how. These tests read the file itself, with
 the tests' own tile reader.
 """
@@ -111,7 +111,7 @@ def shows_land(db, lat, lon, zoom):
     return False
 
 
-def test_the_tiles_cover_every_level_with_all_four_layers(db):
+def test_the_tiles_cover_every_level_with_all_five_layers(db):
     metadata = dict(db.execute("SELECT name, value FROM metadata"))
     levels = dict(db.execute("SELECT zoom_level, COUNT(*) FROM tiles GROUP BY zoom_level"))
 
@@ -119,13 +119,50 @@ def test_the_tiles_cover_every_level_with_all_four_layers(db):
     assert metadata["attribution"] == "Made with Natural Earth"
     assert [layer["id"] for layer in json.loads(metadata["json"])["vector_layers"]] == [
         "land",
+        "river",
         "lake",
         "coast",
         "border",
     ]
     assert list(levels) == list(range(MAX_ZOOM + 1))
     assert levels[MAX_ZOOM] > 4000  # land is under about a third of the map's level-7 tiles
+    # The whole world is too far out for rivers; the greatest show from level 1
     assert list(stored(db, 0, 0, 0)) == ["land", "lake", "coast", "border"]
+    assert list(stored(db, 1, 0, 0)) == ["land", "river", "lake", "coast", "border"]
+
+
+def river_km(db, lon, lat, z):
+    """How far the nearest river in the place's own tile is from it, in km (inf: none there)."""
+    wx, wy = world(lon, lat)
+    x, y = int(wx * 2**z), int(wy * 2**z)
+    px, py = (wx * 2**z - x) * EXTENT, (wy * 2**z - y) * EXTENT
+    nearest = math.inf
+    for feature in (stored(db, z, x, y) or {}).get("river", {"features": []})["features"]:
+        for (ax, ay), (bx, by) in (edge for part in feature["parts"] for edge in pairwise(part)):
+            dx, dy = bx - ax, by - ay
+            along = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / ((dx * dx + dy * dy) or 1)))
+            nearest = min(nearest, math.dist((px, py), (ax + along * dx, ay + along * dy)))
+    return nearest / EXTENT / 2**z * 40_075 * math.cos(math.radians(lat))
+
+
+@pytest.mark.parametrize(
+    ("place", "lon", "lat", "first"),
+    [
+        ("Luxor, on the Nile", 32.64, 25.70, 1),
+        ("Santarem, on the Amazon", -54.71, -2.42, 1),
+        ("Memphis, on the Mississippi", -90.07, 35.15, 1),
+        ("Wuhan, on the Yangtze", 114.29, 30.56, 1),
+        ("Budapest, on the Danube", 19.05, 47.50, 2),
+        ("Oxford, on the Thames", -1.26, 51.75, 4),
+        ("Worcester, on the Severn", -2.22, 52.19, 5),
+        ("Perth, on the Tay", -3.43, 56.39, 5),
+        ("Hereford, on the Wye: too small a river", -2.72, 52.05, None),
+    ],
+)
+def test_known_rivers_pass_the_towns_on_them(db, place, lon, lat, first):
+    near = [z for z in range(MAX_ZOOM + 1) if river_km(db, lon, lat, z) < 10]
+
+    assert near == ([] if first is None else list(range(first, MAX_ZOOM + 1))), place
 
 
 def test_the_test_finds_sea_and_land(db):

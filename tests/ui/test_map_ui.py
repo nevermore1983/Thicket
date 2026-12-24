@@ -188,9 +188,15 @@ def fetched(page, qtbot, address: str):
 def test_the_plain_map_draws_the_world_from_its_own_tiles(window, map_page, qtbot):
     """Offline, the background is Natural Earth's world map, from tiles inside Thicket (docs/33)."""
     map_page.bridge.command("fit", bounds={"west": -9.0, "south": 50.0, "east": 2.0, "north": 56.0})
-    for layer in ("land", "coast", "border"):  # the UK and Ireland, and the border between
+    # The UK and Ireland, with the Thames, Severn, Shannon..., and the border between
+    for layer in ("land", "river", "coast", "border"):
         qtbot.waitUntil(lambda layer=layer: drawn(map_page, qtbot, [layer]) > 0, timeout=10_000)
     assert js(map_page, qtbot, "window.__map.getLayer('border-disputed').type") == "line"
+    # A river runs over the land and under everything else: lakes hide its line through them,
+    # a border along it stays readable, and your pins are on top
+    order = js(map_page, qtbot, "window.__map.getLayersOrder().join(' ')").split()
+    assert order[: order.index("river") + 1] == ["water", "land", "river"]
+    assert {"lake", "coast", "border", "pins", "clusters"} <= set(order)
     credit = js(
         map_page, qtbot, "document.querySelector('.maplibregl-ctrl-attrib-inner').textContent"
     )
@@ -246,14 +252,19 @@ def test_switching_theme_recolours_the_map(window, map_page, qtbot):
     def land() -> str:  # the plain map's land
         return js(map_page, qtbot, "window.__map.getPaintProperty('land', 'fill-color')")
 
+    def river() -> str:
+        return js(map_page, qtbot, "window.__map.getPaintProperty('river', 'line-color')")
+
     qtbot.waitUntil(lambda: accent() == window.theme.tokens.accent, timeout=10_000)
     try:
         window.theme.set_theme(Theme.DARK)
         qtbot.waitUntil(lambda: accent() == DARK.accent, timeout=10_000)
         qtbot.waitUntil(lambda: land() == DARK.surface, timeout=10_000)
+        assert river() == DARK.river != LIGHT.river
         window.theme.set_theme(Theme.LIGHT)
         qtbot.waitUntil(lambda: accent() == LIGHT.accent, timeout=10_000)
         qtbot.waitUntil(lambda: land() == LIGHT.surface, timeout=10_000)
+        assert river() == LIGHT.river
     finally:
         window.theme.set_theme(Theme.SYSTEM)
 

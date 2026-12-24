@@ -61,14 +61,23 @@ def border(*points, kind=maker.SETTLED):
     return {"type": "Feature", "properties": {"FEATURECLA": kind}, "geometry": geometry}
 
 
+def river(*points, zoom, rank):
+    """A river as Natural Earth has them: when to show it first, and its rank (0: the biggest)."""
+    geometry = {"type": "LineString", "coordinates": [list(p) for p in points]}
+    properties = {"featurecla": "River", "min_zoom": zoom, "scalerank": rank}
+    return {"type": "Feature", "properties": properties, "geometry": geometry}
+
+
 def collection(*features):
     return {"type": "FeatureCollection", "features": list(features)}
 
 
-def tiles(zooms, lands=(), borders=()):
-    """{(z, x, y): the tile read back} for made-up land and borders."""
-    shapes = maker.shapes_of(collection(*lands), "land") + maker.shapes_of(
-        collection(*borders), "border"
+def tiles(zooms, lands=(), borders=(), rivers=()):
+    """{(z, x, y): the tile read back} for made-up land, borders and rivers."""
+    shapes = (
+        maker.shapes_of(collection(*lands), "land")
+        + maker.shapes_of(collection(*borders), "border")
+        + maker.shapes_of(collection(*rivers), "river")
     )
     return {
         (z, x, y): read_tile(gzip.decompress(data)) for z, x, y, data in maker.walk(shapes, zooms)
@@ -189,6 +198,43 @@ def test_tiny_islands_are_left_out_far_out():
     assert "land" in found[(7, *tile_at(5, 5, 7))]
 
 
+@pytest.mark.parametrize(
+    ("zoom", "rank", "first"),
+    [
+        (2.0, 1, 1),  # a great river. Natural Earth's zooms are one more than this map's levels
+        (2.1, 2, 2),  # not before its zoom
+        (4.7, 5, 4),
+        (7.0, 8, 5),  # the Severn: the main file's rivers all show by level 5,
+        (6.0, 10, 5),  # so none comes after the Tay, from the file of smaller ones for Europe
+        (6.7, 10, 6),
+        (6.0, 11, None),  # too small to include, whenever Natural Earth would show it
+    ],
+)
+def test_big_rivers_show_from_further_out(zoom, rank, first):
+    # From 50°W to 50°E, so it's cut into many tiles
+    found = tiles(range(0, 8), rivers=[river((-50, 10), (0, 12), (50, 10), zoom=zoom, rank=rank)])
+
+    levels = sorted({z for z, _, _ in found})
+    assert levels == ([] if first is None else list(range(first, 8)))
+    assert all(list(layers) == ["river"] for layers in found.values())
+
+
+def test_a_river_carries_on_into_the_next_tile():
+    found = tiles(range(1, 2), rivers=[river((-20, 10), (20, 10), zoom=2.0, rank=1)])
+
+    assert sorted(found) == [(1, 0, 0), (1, 1, 0)]
+    assert max(x for x, _ in points(found[1, 0, 0]["river"])) == EXTENT + BUFFER
+    assert min(x for x, _ in points(found[1, 1, 0]["river"])) == -BUFFER
+
+
+def test_a_river_by_the_180_line_keeps_its_level_on_the_maps_other_side():
+    # Its copy, for the overlap across the 180° line, mustn't show sooner than the river
+    found = tiles(range(0, 5), rivers=[river((179, 65), (180, 66), zoom=5.0, rank=6)])
+
+    assert {z for z, _, _ in found} == {4}
+    assert {x for _, x, _ in found} == {0, 15}
+
+
 def test_a_file_that_isnt_natural_earths_is_refused(tmp_path):
     (tmp_path / "ne_50m_land.geojson").write_bytes(b'{"type": "FeatureCollection", "features": []}')
 
@@ -204,11 +250,13 @@ def test_build_makes_an_mbtiles_file_from_both_maps(tmp_path, monkeypatch):
             "land": collection(land(ring((10, 40), (20, 40), (20, 50), (10, 50)))),
             "lake": collection(land(ring((14, 44), (15, 44), (15, 45), (14, 45)))),
             "border": collection(border((15, 40), (15, 50))),
+            "river": collection(),
         },
         "10m": {
             "land": collection(land(ring((-80, -10), (-70, -10), (-70, 0), (-80, 0)))),
             "lake": collection(),
             "border": collection(border((-75, -10), (-75, 0), kind="Disputed")),
+            "river": collection(),
         },
     }
     files = {}
@@ -234,6 +282,7 @@ def test_build_makes_an_mbtiles_file_from_both_maps(tmp_path, monkeypatch):
     assert (metadata["minzoom"], metadata["maxzoom"]) == ("0", "7")
     assert [layer["id"] for layer in json.loads(metadata["json"])["vector_layers"]] == [
         "land",
+        "river",
         "lake",
         "coast",
         "border",

@@ -45,10 +45,12 @@ function formatDate(iso) {
 }
 
 // ---- styles -------------------------------------------------------------------
-// The plain map, drawn offline from Natural Earth's land, lakes, coasts and borders: map
-// tiles Python serves from a file inside Thicket (ui/web/world.py; docs/33).
+// The plain map, drawn offline from Natural Earth's land, rivers, lakes, coasts and
+// borders: map tiles Python serves from a file inside Thicket (ui/web/world.py; docs/33, 37).
 function plainStyle() {
   const t = state.theme;
+  // Wider than a border, so a river still shows on both sides of one drawn along it
+  const riverWidth = ['interpolate', ['linear'], ['zoom'], 1, 0.8, 4, 1.4, 6, 2.4, 8, 3, 12, 4.5];
   const world = (id, type, paint, filter) => ({
     id, type, source: 'world', 'source-layer': id.replace('-disputed', ''), paint, ...(filter && { filter }),
   });
@@ -66,6 +68,8 @@ function plainStyle() {
     layers: [
       { id: 'water', type: 'background', paint: { 'background-color': t.water } },
       world('land', 'fill', { 'fill-color': t.land }),
+      // Under the lakes, which hide the lines Natural Earth carries on through them
+      { ...world('river', 'line', { 'line-color': t.river, 'line-width': riverWidth }), layout: { 'line-cap': 'round', 'line-join': 'round' } },
       world('lake', 'fill', { 'fill-color': t.water }),
       world('coast', 'line', { 'line-color': t.coast, 'line-width': 1 }),
       // Settled borders solid; disputed ones, lines of control and the like dashed (d: 1)

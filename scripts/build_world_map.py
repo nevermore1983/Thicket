@@ -1,4 +1,5 @@
-"""Make the offline world map's tiles from Natural Earth (docs/33-offline-world-map-plan.md).
+"""Make the offline world map's tiles from Natural Earth (docs/33-offline-world-map-plan.md,
+and docs/37-rivers-plan.md for its rivers).
 
     uv run python scripts/build_world_map.py                 # downloads Natural Earth's files
     uv run python scripts/build_world_map.py --from FOLDER   # uses files already there
@@ -11,18 +12,20 @@ Section 7 of the plan explains the whole idea; in brief:
 - At zoom level z the world is a grid of 2^z x 2^z square tiles, in the Web Mercator
   projection the map uses. Levels 0-3 come from Natural Earth's lighter map (1:50 million),
   levels 4-7 from its finer one (1:10 million). Closer in, the map enlarges level 7.
-- Each tile holds the land, lakes, coasts and country borders inside it, cut at its edges
+- Each tile holds the land, rivers, lakes, coasts and country borders inside it, cut at its edges
   with a small overlap so neighbours meet without a seam. Far out, each line is simplified
   to what can be seen; at level 7 every point is kept.
 - Land and lakes are only filled. Their outlines come as separate coast lines, so tile
   edges never look like coast. Edges Natural Earth made by cutting land at the 180° line,
   or Antarctica along the South Pole, aren't coast either, and are left out.
+- Rivers are lines. The bigger ones show from further out (see river_level). Natural Earth
+  carries them on through lakes, and the map draws the lake on top.
 - A tile is a Mapbox vector tile: a small Protocol Buffers message, the format MapLibre
   reads natively. The tiles are gzipped and kept in an MBTiles file: SQLite, in the
   standard layout that map tools such as QGIS can open.
 
-A tile of open sea holds nothing, so it isn't stored. The layers are "land", "lake",
-"coast" and "border"; borders that aren't settled international ones (disputed, a line of
+A tile of open sea holds nothing, so it isn't stored. The layers are "land", "river",
+"lake", "coast" and "border"; borders that aren't settled international ones (disputed, a line of
 control, indefinite...) have d = 1, and are drawn dashed. Natural Earth is public domain;
 Thicket credits it on the map.
 """
@@ -87,16 +90,42 @@ FILES = {
         "border",
         "74d9c16229c095fde65943a9919e337682f044bcebccb120764f38edf3b70f4a",
     ),
+    "ne_50m_rivers_lake_centerlines": (
+        "50m",
+        "river",
+        "f286e0ce978fde999ca2d7a78c764be08542e19b63cded52b05c12d5173ccc51",
+    ),
+    "ne_10m_rivers_lake_centerlines": (
+        "10m",
+        "river",
+        "bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a",
+    ),
+    "ne_10m_rivers_europe": (
+        "10m",
+        "river",
+        "90712202ac46985812e90840df9acd5101599a9c649868d5bc55ee96c2fedd4c",
+    ),
+    "ne_10m_rivers_north_america": (
+        "10m",
+        "river",
+        "dcd2348655a5f3d0ea7be35024073ab24f09115d2e4efb77e7bc0a33567db682",
+    ),
+    "ne_10m_rivers_australia": (
+        "10m",
+        "river",
+        "2ea77b867b1ff0440e996f5fab369af6a74fc2da6ebf4006654a96430c171ea7",
+    ),
 }
 
 LEVELS = {"50m": range(0, 4), "10m": range(4, 8)}  # which zoom levels each map makes
+SMALLEST_RIVER = 10  # Natural Earth ranks rivers from 0, the biggest; ones past this are left out
 MAX_ZOOM = 7  # the deepest level: it keeps every point, and the map enlarges it beyond
 EXTENT = 4096  # a tile's width in its own units, as vector tiles usually have
 BUFFER = 64  # how far a tile's shapes reach past its edges, in those units
 TOLERANCE = 4  # far out, bends smaller than this (in those units: half a pixel) are left out
 MAX_LAT = 85.0511287798066  # Web Mercator's edge: the map shows nothing nearer the poles
-POLYGONS = ("land", "lake")  # the other layers, "coast" and "border", are lines
-LAYERS = ("land", "lake", "coast", "border")  # bottom to top in each tile
+POLYGONS = ("land", "lake")  # the other layers are lines
+LAYERS = ("land", "river", "lake", "coast", "border")  # bottom to top in each tile
 
 # Vector tile geometry commands and types (the Mapbox Vector Tile specification, version 2.1)
 MOVE_TO, LINE_TO, CLOSE_PATH = 1, 2, 7
@@ -104,7 +133,7 @@ LINE, POLYGON = 2, 3
 
 METADATA = {
     "name": "Thicket world map",
-    "description": f"Land, lakes, coasts and country borders from Natural Earth {NATURAL_EARTH}",
+    "description": f"Land, rivers, lakes, coasts and country borders from Natural Earth {NATURAL_EARTH}",
     "natural_earth": NATURAL_EARTH,
     "attribution": "Made with Natural Earth",
     "format": "pbf",
@@ -154,11 +183,12 @@ Point = tuple[float, float, float]
 class Shape:
     """One polygon (its outline, then any holes) or one line, in world units."""
 
-    layer: str  # "land", "lake", "coast" or "border"
+    layer: str  # one of LAYERS
     disputed: bool  # only borders: drawn dashed
     parts: list[list[Point]]
     size: float  # the whole polygon's area, or the whole line's length: tiny ones are left out far out
     box: tuple[float, float, float, float]  # the smallest x and y, then the largest
+    first: int = 0  # the first zoom level that shows it: only rivers have one
 
 
 def project(lon: float, lat: float) -> tuple[float, float]:
@@ -214,11 +244,13 @@ def polygon_shape(layer: str, rings: list[list[tuple[float, float]]]) -> Shape:
     return Shape(layer, False, parts, area, box(parts[:1]))
 
 
-def line_shape(layer: str, disputed: bool, line: list[tuple[float, float]]) -> Shape:
+def line_shape(
+    layer: str, disputed: bool, line: list[tuple[float, float]], first: int = 0
+) -> Shape:
     points = [project(lon, lat) for lon, lat in line]
     length = sum(math.dist(a, b) for a, b in pairwise(points))
     parts = [importance(points)]
-    return Shape(layer, disputed, parts, length, box(parts))
+    return Shape(layer, disputed, parts, length, box(parts), first)
 
 
 def cut_edge(a: tuple[float, float], b: tuple[float, float]) -> bool:
@@ -246,6 +278,20 @@ def coasts(rings: list[list[tuple[float, float]]]) -> list[list[tuple[float, flo
     return out
 
 
+def river_level(properties: dict) -> int | None:
+    """The first zoom level that shows a river, or None for one too small to include. Natural Earth suggests one for each river, big
+    ones first, counting zooms as maps of 256-pixel tiles do. This map's tiles are twice as
+    wide, so its levels are one lower.
+
+    The files for single continents put their small rivers ahead of bigger ones in the main
+    file (the Tay before the Severn), so all of the main file's show by level 5. They're
+    ranked 0 to 9, and the others from 10."""
+    if properties["scalerank"] > SMALLEST_RIVER:
+        return None
+    level = max(0, math.ceil(properties["min_zoom"] - 1))
+    return level if properties["scalerank"] >= 10 else min(level, 5)
+
+
 def shapes_of(collection: dict, kind: str) -> list[Shape]:
     """The shapes the map draws from one Natural Earth file: borders, or land or lakes with
     their coasts."""
@@ -256,6 +302,16 @@ def shapes_of(collection: dict, kind: str) -> list[Shape]:
             continue
         multi = geometry["type"].startswith("Multi")
         parts = geometry["coordinates"] if multi else [geometry["coordinates"]]
+        if kind == "river":
+            first = river_level(feature["properties"])
+            if first is None:
+                continue
+            out += [
+                line_shape("river", False, [(p[0], p[1]) for p in line], first)
+                for line in parts
+                if len(line) >= 2
+            ]
+            continue
         if kind == "border":
             disputed = feature["properties"].get("FEATURECLA") != SETTLED
             out += [
@@ -351,7 +407,9 @@ def clip(shapes: list[Shape], k1: float, k2: float, axis: int) -> list[Shape]:
                 piece for line in shape.parts for piece in cut(line, k1, k2, axis, ring=False)
             ]
             if pieces:
-                out.append(Shape(shape.layer, shape.disputed, pieces, shape.size, box(pieces)))
+                out.append(
+                    Shape(shape.layer, shape.disputed, pieces, shape.size, box(pieces), shape.first)
+                )
     return out
 
 
@@ -364,6 +422,7 @@ def shifted(shapes: list[Shape], dx: float) -> list[Shape]:
             [[(x + dx, y, i) for x, y, i in part] for part in s.parts],
             s.size,
             (s.box[0] + dx, s.box[1], s.box[2] + dx, s.box[3]),
+            s.first,
         )
         for s in shapes
     ]
@@ -420,6 +479,8 @@ def tile(shapes: list[Shape], z: int, x: int, y: int) -> bytes | None:
     found: dict[tuple[str, bool], list[list[tuple[int, int]]]] = {}
     for shape in shapes:
         polygon = shape.layer in POLYGONS
+        if shape.first > z:
+            continue  # a river too minor for this level
         if tolerance and shape.size < (tolerance * tolerance if polygon else tolerance):
             continue  # too small to see at this level
         kept = []

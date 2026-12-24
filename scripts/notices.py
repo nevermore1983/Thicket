@@ -172,7 +172,7 @@ def components() -> list[Component]:
             "https://www.naturalearthdata.com/",
             [],
             _natural_earth_version(),
-            "Land, lakes, coasts and country borders, made into map tiles for Thicket "
+            "Land, rivers, lakes, coasts and country borders, made into map tiles for Thicket "
             "(scripts/build_world_map.py). Terms: "
             "https://www.naturalearthdata.com/about/terms-of-use/",
         ),

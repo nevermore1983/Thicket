@@ -32,6 +32,7 @@ class Tokens:
     warning_subtle: str
     good_text: str
     good_subtle: str
+    river: str  # on the plain map: a quiet blue, as its other lines are greys (docs/37)
     # categorical slots 1..8 (validated order) + 0 for "Other"
     categories: tuple[str, ...]
     category_ink: tuple[str, ...]  # icon colour drawn on top of each category colour
@@ -61,6 +62,7 @@ LIGHT = Tokens(
     warning_subtle="#fbf1d9",
     good_text="#1e6b2c",
     good_subtle="#e4f3e6",
+    river="#a3cbe3",
     categories=(
         "#7d847e",
         "#2a78d6",
@@ -108,6 +110,7 @@ DARK = Tokens(
     warning_subtle="#33290f",
     good_text="#6fd08a",
     good_subtle="#18301e",
+    river="#3f6b8a",
     categories=(
         "#7a847b",
         "#3987e5",

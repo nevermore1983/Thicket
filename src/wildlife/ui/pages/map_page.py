@@ -96,6 +96,7 @@ def theme_payload(ctx: AppContext, t: Tokens) -> dict:
         "ramp": list(t.ramp),
         "land": t.surface,
         "water": t.surface_3,
+        "river": t.river,
         "coast": t.border_strong,
         "borders": t.text_3,  # country borders on the plain map
     }
