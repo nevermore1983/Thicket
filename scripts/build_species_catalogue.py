@@ -32,7 +32,7 @@ OUT_DIR = ROOT / "src" / "wildlife" / "resources" / "species"
 COMMON_FILE = ROOT / "scripts" / "data" / "common_species.txt"
 KINGDOMS = ("Animalia", "Plantae", "Fungi")
 # Bump when the build rules change, so existing libraries reinstall the catalogue.
-BUILD = 2
+BUILD = 3
 
 RANKS = {  # UKSI rank -> Thicket rank
     "Kingdom": "kingdom",
@@ -82,9 +82,13 @@ def rank_of(t: dict, lineage: dict[str, str]) -> str:
     """Thicket rank for a UKSI taxon. Botanists and mycologists record aggregates
     ("Bramble", "Daffodil") as species, so outside animals they count as one;
     "A/B" or "A or B" pairs (and animal aggregates such as "Carrion/Hooded Crow")
-    stay groups that don't count."""
+    stay groups that don't count. A subspecies has three words in its name, so one with
+    two is a species: UKSI files the Redpoll (Acanthis flammea) under its genus as a
+    subspecies, which kept it off the life list."""
     rank = RANKS.get(t["rank"], "other")
     name = t["taxon_name"] or ""
+    if rank == "subspecies" and len(name.split()) == 2:
+        return "species"
     if (
         rank == "species_group"
         and t["rank"] in ("Species aggregate", "Species sensu lato")

@@ -6,6 +6,8 @@
 
 **Step 1 done (24 Dec):** the UK numbers are made and the lists checked; results in section 10. Three things in this plan changed: where the UK numbers come from, the cut-off, and names that several species share.
 
+**Step 2 done (24 Dec):** the list is on My species, and the Redpoll counts on the life list. Results in section 11.
+
 Thicket shows what you've seen. It doesn't show what you haven't, so it can't answer "what's common round here that I've never noticed?". This plan adds that: the most recorded species in your region that aren't on your life list, group by group.
 
 ---
@@ -148,3 +150,29 @@ The order hardly changes for most groups. Of the 100 most recorded birds, all 10
 - **The Redpoll can't be on a life list.** The UK list files it as a subspecies with no species above it, so Thicket doesn't count it. The same goes for its five subspecies, such as the Lesser Redpoll, and 90 other subspecies and varieties, most of them obscure.
 - **The packs' credits leave out "non-commercial".** Their record counts come from the same kind of GBIF file, but the credits only mention CC BY 4.0.
 - **Some pack names have a stray capital,** such as "Lorquin'S Admiral": 470 of 592,433 species in the 19 packs checked.
+
+## 11. Step 2 results (24 Dec)
+
+**What was built**
+- **Two new choices in the menu on My species:** "To look for: never seen" and "To look for: this year".
+- **A button for each group** with how far you've got, such as "Birds 82/100". Click one to see only that group. With the side panel open there's no room for them, so they become a menu.
+- **The list:** species, group, place in the group (#83), and your sightings: "None yet", "Last seen 5 Jul 2025", or "Recorded, but not certain".
+- **Adding a sighting.** A species you haven't recorded now has an **Add sighting** button on its profile, in place of the two that had nothing to show. Double-clicking a line does the same.
+
+**Changed along the way**
+- "All groups" goes group by group, birds first and fish last. Ordering by place alone put Haddock and Whiting at the top.
+- "Not seen this year" also mentions an uncertain sighting from this year. Otherwise the list and the species' profile gave different dates.
+- The note that some species are recorded a lot because they're surveyed a lot shows when you point at "Most recorded".
+
+**The Redpoll**
+- The UK list's maker now treats a two-word scientific name as a species. Rebuilding the list with the old rule gave today's file exactly. The new rule changes one entry of 105,791.
+- The first start of 1.19.0 updates the UK list, which took 11 seconds with the largest test library.
+- Region packs had added their own "Common Redpoll". It's joined to the UK's, with its sightings and notes. On the test library, only the Redpoll and its five subspecies changed, and no sightings were lost.
+- 90 other subspecies and varieties with no species above them are left as they are.
+
+**Checks**
+- 1,116 tests pass, 38 of them new. Of 31 deliberate breaks, the first try caught 26. Three showed gaps in the tests, now filled. One showed a line that wasn't needed, and one is covered by step 1's tests, which I hadn't included. All 31 are caught now.
+- **Speed,** with 20,000 sightings: the search takes 0.03 s for the UK and up to 0.12 s for Mexico, the slowest measured. The page appears in 0.08 to 0.22 s, against 0.16 s for the life list. So the biggest regions are just over the 0.2 s aimed for on repeat visits, and well inside the 0.5 s for the first. Start-up is no slower.
+- The packaged app passes its self-test.
+
+**Seen on the way, not changed:** in the smallest window (1,024 wide), the side panel runs about 40 pixels off the right-hand edge. 1.18.0 does the same.

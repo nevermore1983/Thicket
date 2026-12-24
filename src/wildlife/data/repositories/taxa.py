@@ -525,7 +525,11 @@ def link_renamed(conn: sqlite3.Connection) -> int:
     across. Cautious on purpose: a missed pair stays two species as before; a wrong
     merge would be worse. Only when exactly one UK species fits, both are species in
     the same kingdom, the species' own word matches, and no other GBIF species is
-    linked to it. Runs inside the caller's transaction; returns how many were merged."""
+    linked to it.
+
+    A pack's copy can also have the very same name, if the UK list only made it a
+    species later: until 1.19.0, its Redpoll was a subspecies, so packs added their own
+    Common Redpoll. Runs inside the caller's transaction; returns how many were merged."""
     gbif_linked = {
         tid for (tid,) in conn.execute("SELECT taxon_id FROM taxon_key WHERE key LIKE 'gbif:%'")
     }
@@ -545,6 +549,12 @@ def link_renamed(conn: sqlite3.Connection) -> int:
             listed[(binomial, kingdom)].append(tid)
     if not added:
         return 0
+    pairs: list[tuple[int, int]] = []  # (the pack's copy, the UK species)
+    for tid, binomial, kingdom in added:
+        same = [t for t in listed.get((binomial, kingdom), ()) if t not in gbif_linked]
+        if len(same) == 1:
+            pairs.append((tid, same[0]))
+            gbif_linked.add(same[0])
     kingdom_of = {tid: k for (_, k), tids in listed.items() for tid in tids}
     added_ids = {tid for tid, _, _ in added}
     synonyms: dict[int, set[str]] = defaultdict(set)  # a pack species' own synonyms
@@ -560,7 +570,7 @@ def link_renamed(conn: sqlite3.Connection) -> int:
     claims: dict[int, list[int]] = defaultdict(list)
     for tid, binomial, kingdom in added:
         if (binomial, kingdom) in listed:
-            continue  # the same name: linked already, or deliberately kept apart
+            continue  # the same name: linked already, or dealt with above
         fits = {t for s in synonyms[tid] for t in listed.get((s, kingdom), ())}
         fits = fits or known_as.get((binomial, kingdom), set())
         fits = {
@@ -568,7 +578,7 @@ def link_renamed(conn: sqlite3.Connection) -> int:
         }
         if len(fits) == 1:
             claims[fits.pop()].append(tid)
-    pairs = [(copies[0], uk) for uk, copies in claims.items() if len(copies) == 1]
+    pairs += [(copies[0], uk) for uk, copies in claims.items() if len(copies) == 1]
     for copy, uk in pairs:
         _merge(conn, copy, uk)
     return len(pairs)
@@ -707,7 +717,7 @@ def current_region(conn: sqlite3.Connection) -> str:
 
 # A species' English name in :region: the region's own, else another region's (the UK's
 # first), else, for a species you added yourself, the name you gave it.
-_ENGLISH = """COALESCE(
+ENGLISH_NAME = """COALESCE(
     (SELECT r.common_name FROM taxon_region r
      WHERE r.region = :region AND r.taxon_id = taxon.id),
     (SELECT r.common_name FROM taxon_region r
@@ -728,7 +738,7 @@ def apply_region(conn: sqlite3.Connection, region: str) -> None:
     every screen (lists, exports, search ranking) uses them without changing.
 
     The names are in the language chosen for the region (Settings › Region › Names),
-    else English (_ENGLISH). Species not recorded in the region drop down the
+    else English (ENGLISH_NAME). Species not recorded in the region drop down the
     suggestions (order 0). Species you added yourself keep their own name, unless a
     pack has the same species (it was linked to it, and the pack's name is shown)."""
     conn.execute(
@@ -737,7 +747,7 @@ def apply_region(conn: sqlite3.Connection, region: str) -> None:
                    (SELECT l.name FROM taxon_local l
                     WHERE l.region = :region AND l.language = :language
                       AND l.taxon_id = taxon.id),
-                   {_ENGLISH}),
+                   {ENGLISH_NAME}),
                priority = COALESCE(
                    (SELECT r.priority FROM taxon_region r
                     WHERE r.region = :region AND r.taxon_id = taxon.id), 0)
@@ -795,7 +805,7 @@ def other_names(conn: sqlite3.Connection, taxon_ids: Iterable[int]) -> dict[int,
         local[tid][language] = name
     others: dict[int, str] = {}
     for tid, shown, english in conn.execute(
-        f"SELECT id, common_name, {_ENGLISH} FROM taxon "
+        f"SELECT id, common_name, {ENGLISH_NAME} FROM taxon "
         "WHERE id IN (SELECT value FROM json_each(:ids))",
         {"region": region, "ids": ids},
     ):

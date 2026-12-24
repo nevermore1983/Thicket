@@ -243,6 +243,7 @@ class MainWindow(PanelActions, QMainWindow):
         self.species_page.show_sightings.connect(self.show_sightings)
         self.species_page.open_profile.connect(self.open_species)
         self.species_page.add_requested.connect(self.add_sighting)
+        self.species_page.add_sighting_of.connect(self.add_sighting_of)
         self.places_page = PlacesPage(ctx, t)
         self.places_page.new_place.connect(lambda: self.edit_place(None))
         self.places_page.edit_place.connect(self.edit_place)

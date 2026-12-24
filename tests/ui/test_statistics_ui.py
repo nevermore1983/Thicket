@@ -149,6 +149,9 @@ def test_year_lists_and_species_profile(window, qtbot):
         "Life list",
         "2026 list",
         "2025 list",
+        "",  # a line between them
+        "To look for: never seen",
+        "To look for: this year",
     ]
     page._choose(2026)
     names = [page.table.item(r, 0).text() for r in range(page.table.rowCount())]
@@ -203,16 +206,16 @@ def test_big_lists_fill_quickly(qtbot):
 
     from PySide6.QtWidgets import QHeaderView, QTableWidgetItem
 
-    from wildlife.ui.pages.list_pages import _filling, _table
+    from wildlife.ui.components.tables import filling, list_table
 
-    table = _table(["Species", "Category", "Sightings", "First seen", "Last seen"])
+    table = list_table(["Species", "Category", "Sightings", "First seen", "Last seen"])
     for col in (1, 2, 3, 4):
         table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
     qtbot.addWidget(table)
     table.resize(900, 600)
     table.show()
     started = _time.perf_counter()
-    with _filling(table):
+    with filling(table):
         table.setRowCount(1500)
         for r in range(1500):
             for c in range(5):

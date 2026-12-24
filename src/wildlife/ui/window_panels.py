@@ -34,6 +34,13 @@ class PanelActions:
         self._wire_editor(editor)
         self.panel.show_view(editor)
 
+    def add_sighting_of(self, taxon_id: int) -> None:
+        """Add a sighting with its species already chosen (My species, a species' profile)."""
+        editor = SightingEditor(self.ctx, self.theme)
+        editor.picker.set_taxon(self.ctx.catalogue.get(taxon_id))
+        self._wire_editor(editor)
+        self.panel.show_view(editor)
+
     def open_sighting(self, sighting_id: int, push: bool = False) -> None:
         detail = SightingDetail(self.ctx, self.theme, sighting_id)
         detail.edit_requested.connect(self.edit_sighting)
@@ -168,6 +175,7 @@ class PanelActions:
         )
         profile.show_map.connect(lambda flt: (self.panel.close_panel(), self.show_map(flt)))
         profile.view_photos.connect(self._view_photos)
+        profile.add_sighting.connect(self.add_sighting_of)
         self.panel.show_view(profile)
 
     def _view_photos(self, photo_ids: list[int], index: int) -> None:

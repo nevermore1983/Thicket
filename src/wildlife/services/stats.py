@@ -2,12 +2,27 @@
 
 from __future__ import annotations
 
+import gzip
+import json
 from collections.abc import Callable
 from datetime import date
+from functools import cache
+from importlib import resources
 
 from wildlife.data.db import Database
+from wildlife.data.repositories import look_for as look_for_repo
 from wildlife.data.repositories import stats as repo
+from wildlife.domain.look_for import LookForSpecies, look_for
 from wildlife.services.settings import SettingsService
+
+
+@cache
+def uk_records() -> dict[str, int]:
+    """The UK's most recorded species: UK list key -> GBIF records (docs/38; made by
+    scripts/build_uk_records.py)."""
+    file = resources.files("wildlife.resources.species").joinpath("uk_records.json.gz")
+    groups = json.loads(gzip.decompress(file.read_bytes()))["groups"]
+    return {key: records for species in groups.values() for key, records in species.items()}
 
 
 class StatsService:
@@ -24,6 +39,14 @@ class StatsService:
         """The life list, or a year list."""
         with self._db.connection() as conn:
             return repo.life_list(conn, self._settings.current.count_probable_ids, year)
+
+    def look_for(self) -> list[LookForSpecies]:
+        """The most recorded species in your region, group by group, and when you last saw
+        each (docs/38)."""
+        with self._db.connection() as conn:
+            species = look_for_repo.most_recorded(conn, uk_records())
+            yours = look_for_repo.recorded(conn, self._settings.current.count_probable_ids)
+        return look_for(species, yours)
 
     def years_recorded(self) -> list[int]:
         with self._db.connection() as conn:

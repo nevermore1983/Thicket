@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import html
-from contextlib import contextmanager
 from datetime import date
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -26,78 +24,10 @@ from wildlife.domain import geo
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.names import sort_key
 from wildlife.ui.components.common import EmptyState, button
+from wildlife.ui.components.tables import NameItem, NumberItem, filling, list_table
 from wildlife.ui.components.visuals import fmt_date, plural, swatch
+from wildlife.ui.pages.look_for import LookForView
 from wildlife.ui.theme.manager import ThemeManager
-
-
-def _table(headers: list[str]) -> QTableWidget:
-    table = QTableWidget(0, len(headers))
-    table.setHorizontalHeaderLabels(headers)
-    table.verticalHeader().hide()
-    table.verticalHeader().setDefaultSectionSize(38)
-    table.setShowGrid(False)
-    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-    table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-    table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-    table.horizontalHeader().setHighlightSections(False)
-    table.horizontalHeader().setDefaultAlignment(
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-    )
-    table.setSortingEnabled(True)
-    # Qt's default is descending: without this, lists showed Z to A (fixed in Phase 10)
-    table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
-    return table
-
-
-@contextmanager
-def _filling(table: QTableWidget):
-    """Fill a table quickly. Sorting, and columns that size to their contents, would
-    otherwise redo their work after every single cell: with 1,500 species that took
-    over 100 seconds. Both are switched off while filling and run once at the end."""
-    header = table.horizontalHeader()
-    sized = [
-        c
-        for c in range(table.columnCount())
-        if header.sectionResizeMode(c) == QHeaderView.ResizeMode.ResizeToContents
-    ]
-    table.setSortingEnabled(False)
-    for c in sized:
-        header.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
-    try:
-        yield
-    finally:
-        for c in sized:
-            header.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
-        table.setSortingEnabled(True)
-
-
-class _NumberItem(QTableWidgetItem):
-    """Sorts by number, not text."""
-
-    def __init__(self, value: int, text: str | None = None) -> None:
-        super().__init__(text if text is not None else f"{value:,}")
-        self.setData(Qt.ItemDataRole.UserRole + 1, value)
-        self.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
-    def __lt__(self, other) -> bool:
-        return (self.data(Qt.ItemDataRole.UserRole + 1) or 0) < (
-            other.data(Qt.ItemDataRole.UserRole + 1) or 0
-        )
-
-
-class _NameItem(QTableWidgetItem):
-    """Sorts names as the language shown does, without capitals or accents: "Étourneau
-    sansonnet" with the E's, not after Z (Qt compares the characters' codes)."""
-
-    def __init__(self, text: str, key: str) -> None:
-        super().__init__(text)
-        self.setData(Qt.ItemDataRole.UserRole + 1, key)
-
-    def __lt__(self, other) -> bool:
-        return (self.data(Qt.ItemDataRole.UserRole + 1) or "") < (
-            other.data(Qt.ItemDataRole.UserRole + 1) or ""
-        )
 
 
 class _ListPage(QWidget):
@@ -139,6 +69,7 @@ class _ListPage(QWidget):
         v.addWidget(self.stack, 1)
         self.footer = QLabel()
         self.footer.setProperty("role", "muted")
+        self.footer.setWordWrap(True)
         v.addWidget(self.footer)
 
 
@@ -147,7 +78,7 @@ class PlacesPage(_ListPage):
     new_place = Signal()
 
     def __init__(self, ctx: AppContext, theme: ThemeManager) -> None:
-        table = _table(["Place", "Sightings", "Species", "Last visit", "Grid reference"])
+        table = list_table(["Place", "Sightings", "Species", "Last visit", "Grid reference"])
         empty = EmptyState(
             theme,
             "pin",
@@ -173,7 +104,7 @@ class PlacesPage(_ListPage):
     def refresh(self) -> None:
         places = self.ctx.places.all()
         usage = self.ctx.places.usage()
-        with _filling(self.table):
+        with filling(self.table):
             self._fill_places(places, usage)
         for col, width in ((1, 100), (2, 90), (3, 120), (4, 140)):
             self.table.horizontalHeader().resizeSection(col, width)
@@ -188,12 +119,12 @@ class PlacesPage(_ListPage):
             sightings, species, last = usage.get(p.id, (0, 0, None))
             # Favourites first, as the places menu lists them
             key = ("0" if p.is_favourite else "1") + sort_key(p.name)
-            name = _NameItem(("★ " if p.is_favourite else "") + p.name, key)
+            name = NameItem(("★ " if p.is_favourite else "") + p.name, key)
             name.setData(Qt.ItemDataRole.UserRole, p.id)
             self.table.setItem(row, 0, name)
-            self.table.setItem(row, 1, _NumberItem(sightings))
-            self.table.setItem(row, 2, _NumberItem(species))
-            last_item = _NumberItem(
+            self.table.setItem(row, 1, NumberItem(sightings))
+            self.table.setItem(row, 2, NumberItem(species))
+            last_item = NumberItem(
                 date.fromisoformat(last).toordinal() if last else 0,
                 fmt_date(date.fromisoformat(last), "medium") if last else "Never",
             )
@@ -209,13 +140,18 @@ class PlacesPage(_ListPage):
             )
 
 
+# My species' To look for lists (docs/38)
+NEVER, THIS_YEAR = "never", "this year"
+
+
 class SpeciesPage(_ListPage):
     show_sightings = Signal(object)
     open_profile = Signal(int)  # taxon id
     add_requested = Signal()
+    add_sighting_of = Signal(int)  # taxon id
 
     def __init__(self, ctx: AppContext, theme: ThemeManager) -> None:
-        table = _table(["Species", "Category", "Sightings", "First seen", "Last seen"])
+        table = list_table(["Species", "Category", "Sightings", "First seen", "Last seen"])
         empty = EmptyState(
             theme,
             "leaf",
@@ -224,7 +160,7 @@ class SpeciesPage(_ListPage):
             [button("Add sighting", "primary", "plus", theme, lambda: self.add_requested.emit())],
         )
         self.which = QComboBox()
-        self.which.setToolTip("Your life list, or the list for one year")
+        self.which.setToolTip("Your life list, the list for one year, or species to look for")
         self.which.setAccessibleName("Which list")
         self.which.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         super().__init__(
@@ -236,6 +172,12 @@ class SpeciesPage(_ListPage):
         )
         self.ctx, self.theme, self.table = ctx, theme, table
         self.year: int | None = None
+        self.looking = ""  # a To look for list: NEVER or THIS_YEAR
+        self.look_for = LookForView(ctx, theme)
+        self.look_for.open_profile.connect(self.open_profile)
+        self.look_for.add_sighting.connect(self.add_sighting_of)
+        self.look_for.changed.connect(lambda: self.footer.setText(self.look_for.summary()))
+        self.stack.addWidget(self.look_for)
         self.which.activated.connect(lambda i: self._choose(self.which.itemData(i)))
         table.itemSelectionChanged.connect(self._selected)
         table.doubleClicked.connect(self._open)
@@ -248,15 +190,38 @@ class SpeciesPage(_ListPage):
         self.which.addItem("Life list", None)
         for year in self.ctx.stats.years_recorded():
             self.which.addItem(f"{year} list", year)
-        self.which.setCurrentIndex(max(0, self.which.findData(self.year)))
+        self.which.insertSeparator(self.which.count())
+        self.which.addItem("To look for: never seen", NEVER)
+        self.which.addItem("To look for: this year", THIS_YEAR)
+        self.which.setCurrentIndex(max(0, self.which.findData(self.looking or self.year)))
         self.which.blockSignals(False)
 
-    def _choose(self, year: int | None) -> None:
-        self.year = year
+    def _choose(self, which: int | str | None) -> None:
+        """A year's list, one of the To look for lists, or (None) the life list."""
+        self.looking = which if which in (NEVER, THIS_YEAR) else ""
+        self.year = None if self.looking else which
         self.refresh()
+
+    def _show_look_for(self) -> None:
+        code = self.ctx.catalogue.region()
+        region = next((p["name"] for p in self.ctx.catalogue.packs() if p["region"] == code), code)
+        self.subtitle.setText(
+            f"The most recorded species in your region ({region}) that "
+            + (
+                "aren't on your life list."
+                if self.looking == NEVER
+                else "you haven't seen this year."
+            )
+        )
+        self.look_for.load(None if self.looking == NEVER else self.ctx.stats.today().year)
+        self.stack.setCurrentWidget(self.look_for)
+        self.footer.setText(self.look_for.summary())
 
     def refresh(self) -> None:
         self._fill_years()
+        if self.looking:
+            self._show_look_for()
+            return
         rows = self.ctx.stats.life_list(self.year)
         t = self.theme.tokens
         language = self.ctx.catalogue.names_language()
@@ -269,12 +234,12 @@ class SpeciesPage(_ListPage):
         header = self.table.horizontalHeader()
         for col in (1, 2, 3, 4):  # only as wide as needed, so names keep the room
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-        with _filling(self.table):
+        with filling(self.table):
             self.table.setRowCount(len(rows))
             for i, r in enumerate(rows):
                 category = self.ctx.catalogue.category(r.category_id)
                 label = (r.common_name or r.scientific_name) + ("  ★" if r.is_lifer else "")
-                name = _NameItem(label, sort_key(r.common_name or r.scientific_name, language))
+                name = NameItem(label, sort_key(r.common_name or r.scientific_name, language))
                 name.setIcon(QIcon(swatch(category, t, 18)))
                 name.setData(Qt.ItemDataRole.UserRole, r.taxon_id)
                 name.setToolTip(
@@ -282,9 +247,9 @@ class SpeciesPage(_ListPage):
                 )
                 self.table.setItem(i, 0, name)
                 self.table.setItem(i, 1, QTableWidgetItem(category.name))
-                self.table.setItem(i, 2, _NumberItem(r.sightings))
-                first = _NumberItem(r.first_seen.toordinal(), fmt_date(r.first_seen, "medium"))
-                last = _NumberItem(r.last_seen.toordinal(), fmt_date(r.last_seen, "medium"))
+                self.table.setItem(i, 2, NumberItem(r.sightings))
+                first = NumberItem(r.first_seen.toordinal(), fmt_date(r.first_seen, "medium"))
+                last = NumberItem(r.last_seen.toordinal(), fmt_date(r.last_seen, "medium"))
                 for item in (first, last):
                     item.setTextAlignment(
                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter

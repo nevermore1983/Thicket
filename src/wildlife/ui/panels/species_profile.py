@@ -39,6 +39,7 @@ class SpeciesProfile(PanelView):
     show_sightings = Signal(object)  # SightingFilter
     show_map = Signal(object)  # SightingFilter
     view_photos = Signal(list, int)  # photo ids, index to start at
+    add_sighting = Signal(int)  # taxon id
 
     def __init__(self, ctx: AppContext, theme: ThemeManager, taxon_id: int) -> None:
         super().__init__()
@@ -66,14 +67,17 @@ class SpeciesProfile(PanelView):
         fh = QHBoxLayout(foot)
         fh.setContentsMargins(18, 12, 18, 12)
         flt = SightingFilter(taxon_ids=frozenset({taxon_id}))
-        fh.addWidget(
-            button(
-                "Show sightings", "primary", "list", theme, lambda: self.show_sightings.emit(flt)
-            )
+        self.sightings_button = button(
+            "Show sightings", "primary", "list", theme, lambda: self.show_sightings.emit(flt)
         )
-        fh.addWidget(
-            button("Show on map", "secondary", "map", theme, lambda: self.show_map.emit(flt))
+        self.map_button = button(
+            "Show on map", "secondary", "map", theme, lambda: self.show_map.emit(flt)
         )
+        self.add_button = button(
+            "Add sighting", "primary", "plus", theme, lambda: self.add_sighting.emit(taxon_id)
+        )
+        for b in (self.sightings_button, self.map_button, self.add_button):
+            fh.addWidget(b)
         fh.addStretch(1)
         outer.addWidget(foot)
         self.reload()
@@ -96,6 +100,10 @@ class SpeciesProfile(PanelView):
         taxon = ctx.catalogue.get(self.taxon_id)
         profile = ctx.stats.species_profile(self.taxon_id)
         category = ctx.catalogue.category(taxon.category_id)
+        # Nothing to show for a species you haven't recorded: offer to record it
+        self.sightings_button.setVisible(bool(profile.sightings))
+        self.map_button.setVisible(bool(profile.sightings))
+        self.add_button.setVisible(not profile.sightings)
 
         cat = QHBoxLayout()
         icon = QLabel()

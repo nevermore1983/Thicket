@@ -40,7 +40,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from build_species_packs import COUNTED, _rows, download_rows  # noqa: E402
+from build_species_packs import COUNTED, _rows, download_rows  # noqa: E402  (finds src/)
+
+from wildlife.domain.look_for import NOT_WILDLIFE, group_of, plain  # noqa: E402
 
 SPECIES = ROOT / "src" / "wildlife" / "resources" / "species"
 OUT = SPECIES / "uk_records.json.gz"
@@ -50,39 +52,6 @@ SEARCH = "https://api.gbif.org/v1/occurrence/search"
 OPEN_LICENCES = ("CC0_1_0", "CC_BY_4_0")
 SOURCE = "GBIF.org ({date}) UK occurrence records published under CC0 or CC BY 4.0"
 KINGDOMS = ("Animalia", "Plantae", "Fungi")
-FISH = {
-    "Actinopterygii",
-    "Actinopteri",
-    "Chondrichthyes",
-    "Elasmobranchii",
-    "Holocephali",
-    "Cephalaspidomorphi",
-    "Petromyzonti",
-    "Myxini",
-    "Pisces",
-}
-# GBIF gives reptiles' orders as classes; the UK list has the class Reptilia
-REPTILES_AMPHIBIANS = {
-    "Reptilia",
-    "Amphibia",
-    "Squamata",
-    "Testudines",
-    "Crocodylia",
-    "Rhynchocephalia",
-}
-# People and farm animals and pets. (Their wild relatives, such as Wild Boar, are other species.)
-NOT_WILDLIFE = {
-    "Homo sapiens",
-    "Bos taurus",
-    "Canis familiaris",
-    "Capra hircus",
-    "Equus asinus",
-    "Equus caballus",
-    "Equus ferus",
-    "Felis catus",
-    "Ovis aries",
-    "Sus domesticus",
-}
 GONE = {"Canis lupus"}  # the Wolf: its UK records are old bones and captive animals
 # GBIF's name -> the UK list's, checked by hand: species the two divide differently, or name
 # too differently for the rules in `match`.
@@ -101,31 +70,6 @@ BY_HAND = {
     "Argentina anserina": "Potentilla anserina",  # Silverweed
     "Eulithis pyraliata": "Gandaritis pyraliata",  # Barred Straw
 }
-
-
-def group_of(lineage: list[str | None]) -> str | None:
-    """The list a species goes in, from [kingdom, phylum, class, order, family], or None for
-    the few that Thicket files under "Other". As Thicket's own groups (category_rule), except
-    that fish have a list to themselves."""
-    kingdom, phylum, class_, order, _ = lineage
-    if order == "Lepidoptera":
-        return "butterfly_moth"
-    if order == "Odonata":
-        return "dragonfly"
-    if class_ in FISH:
-        return "fish"
-    if class_ in ("Aves", "Mammalia"):
-        return {"Aves": "bird", "Mammalia": "mammal"}[class_]
-    if class_ in REPTILES_AMPHIBIANS:
-        return "reptile_amphibian"
-    if phylum == "Chordata":
-        return None
-    return {"Animalia": "invertebrate", "Plantae": "plant", "Fungi": "fungus"}.get(kingdom)
-
-
-def plain(name: str) -> str:
-    """A name without its subgenus: "Cepaea (Cepaea) nemoralis" is GBIF's "Cepaea nemoralis"."""
-    return re.sub(r" \([^)]*\)", "", name)
 
 
 def spelling(name: str) -> str:
@@ -273,7 +217,7 @@ def main() -> None:
     groups: dict[str, dict[str, int]] = defaultdict(dict)
     for key, gbif_keys in of_species.items():
         group = group_of(uk[key]["l"])
-        if group and uk[key].get("c") and plain(uk[key]["s"]) not in NOT_WILDLIFE | GONE:
+        if group and uk[key].get("c") and plain(uk[key]["s"]) not in {*NOT_WILDLIFE, *GONE}:
             groups[group][key] = sum(totals[g] for g in gbif_keys)
 
     result = {}
