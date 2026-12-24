@@ -27,6 +27,12 @@ def test_lists_and_combinations_are_not_names():
     assert tidy("house sparrow") == "House Sparrow"  # all lower case: capitalised
     assert tidy("Black-capped Chickadee") == "Black-capped Chickadee"  # left as written
     assert tidy("  European   Starling ") == "European Starling"
+    # a capital S after an apostrophe (docs/39), and only that
+    assert tidy("Dryad'S Saddle") == "Dryad's Saddle"
+    assert tidy("Curly Heron'S-Bill Moss") == "Curly Heron's-Bill Moss"
+    assert tidy("Roesel’S Bush Cricket") == "Roesel’s Bush Cricket"
+    for right in ("Dryad's Saddle", "O'Shea's Moss", "Painted 'Sally", "DRYAD'S SADDLE"):
+        assert tidy(right) == right
     # a capital I scanned as a small l (docs/29 step 2), and only that
     assert tidy("Fiji Crested lguana") == "Fiji Crested Iguana"
     assert tidy("Round lsland Day Gecko") == "Round Island Day Gecko"
@@ -1043,6 +1049,46 @@ def test_each_region_is_made_of_the_downloads_areas():
     assert all(f"'{kind}'" in b.COUNTS_SQL for kind in b.COUNTED)
 
 
+def test_only_openly_licensed_records_are_counted():
+    """docs/39, section 1: the query run on a small table standing in for GBIF's."""
+    import sqlite3
+
+    import build_species_packs as b
+
+    db = sqlite3.connect(":memory:")
+    db.execute(
+        "CREATE TABLE occurrence (countrycode, level1gid, decimallongitude, occurrencestatus, "
+        "basisofrecord, license, specieskey)"
+    )
+    link = "http://creativecommons.org/licenses/by{}/4.0/legalcode"
+    for licence in (
+        *("CC0_1_0", "CC_BY_4_0", link.format("")),  # open: counted
+        *("CC_BY_NC_4_0", link.format("-nc"), "UNSPECIFIED", "UNSUPPORTED", None),  # not
+    ):
+        db.execute(
+            "INSERT INTO occurrence VALUES ('FR', NULL, 2, 'DETECTED', 'OBSERVATION', ?, 7)",
+            (licence,),
+        )
+    sql = b.COUNTS_SQL.replace(b.SQL_SPECIES, "specieskey")  # SQLite has no nested columns
+    assert db.execute(sql).fetchall() == [("FR", 7, 3)]
+
+
+def test_a_download_that_counted_every_record_is_refused(monkeypatch):
+    """The packs' credit says "CC0 or CC BY 4.0": never on numbers from before docs/39."""
+    import build_species_packs as b
+
+    def answer(sql):
+        info = {"key": "1", "status": "SUCCEEDED", "totalRecords": 9, "request": {"sql": sql}}
+        monkeypatch.setattr(b, "get_json", lambda path, params=None: info)
+        return info
+
+    info = answer(b.COUNTS_SQL)
+    assert b.counts_download("1") == info
+    answer(b.COUNTS_SQL.replace(f" AND {b.SQL_OPEN}", ""))
+    with pytest.raises(SystemExit, match="openly licensed"):
+        b.counts_download("1")
+
+
 def test_counts_are_summed_over_a_regions_areas_then_the_few_dropped():
     import build_species_packs as b
 
@@ -1164,8 +1210,8 @@ def test_the_pacific_and_antarctica_are_cut_by_country_and_named_the_ioc_way():
 
 def test_thicket_shows_the_credits_written_in_the_manifests():
     """The pack list's credits (docs/36, section 7): GBIF's, then the newer names'
-    sources, each one Thicket shows. GBIF's is word for word the credit Thicket gives a
-    pack installed before 1.17.0, so the two read as one in Settings."""
+    sources, each one Thicket shows. GBIF's isn't the one packs had before docs/39:
+    Thicket adds to that one that some of their records are non-commercial."""
     import build_extra_names
     from build_species_packs import CREDITS
 
@@ -1174,7 +1220,7 @@ def test_thicket_shows_the_credits_written_in_the_manifests():
 
     written = [*CREDITS, *build_extra_names.CREDITS]
     assert read_credits(written) == tuple(written)
-    assert CREDITS == (GBIF_CREDIT,)
+    assert "CC0 or CC BY 4.0" in CREDITS[0] and GBIF_CREDIT not in CREDITS
 
 
 def test_thicket_accepts_the_addresses_written_in_the_manifests():

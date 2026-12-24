@@ -6,6 +6,8 @@
 
 **Step 1 done (24 Dec):** the app's fixes; results in section 6.
 
+**Step 2 under way (24 Dec):** the builder's changes are made (section 7). The trial count is next.
+
 Three small problems turned up while building the last few features:
 
 1. The region packs' credits don't mention that some of the records behind them are "non-commercial".
@@ -106,3 +108,11 @@ The data file's structure doesn't change, so there's no "Updating your data" ste
 - **The third-party notices** say "Region species packs". They also credit the UK's numbers, which I'd left out of them in 1.19.0 (Settings did credit them).
 
 **Noticed, not changed:** in the smallest window with the panel open, the Map page's buttons are squeezed until their words are cut ("Pins", "Categ"). They have more room than before, but still not enough.
+
+## 7. Step 2: the pack builder
+
+- **Capitals:** a lone capital S after an apostrophe becomes a small one, unless the whole name is in capitals. Run over every English name in my test packs, the rule changed only the names it should.
+- **Open records only:** the question sent to GBIF now counts only CC0 and CC BY records. A test runs it on a small made-up table, with one record of each licence.
+- **How GBIF writes the licences:** its guide doesn't say how its tables write them. Its search says "CC_BY_4_0"; its download records use web addresses. The question accepts both, for the two open licences only. If neither is right, the trial comes back empty and the builder stops.
+- **The new credit:** "GBIF.org (records published under CC0 or CC BY 4.0) and the GBIF Backbone Taxonomy, CC BY 4.0". Every version since 1.17.0 shows it, as it comes with the packs.
+- **A safeguard:** the builder can reuse an earlier GBIF count. It now refuses one that counted every record, so the new credit can't go on old numbers.

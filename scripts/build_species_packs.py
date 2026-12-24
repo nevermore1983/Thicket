@@ -110,11 +110,20 @@ SQL_AREA = (
 # is from Catalogue of Life. The GBIF Backbone keys, which the names come from, are
 # under gbif_classification.
 SQL_SPECIES = "occurrence.gbif_classification.specieskey"
+# Only records anyone may use for anything are counted: CC0 and CC BY, not CC BY-NC
+# (docs/39). As GBIF's search writes the licences, and as its downloads' own records do: its
+# guide doesn't say which the table has.
+OPEN_LICENCES = ("CC0_1_0", "CC_BY_4_0")
+OPEN_LICENCE_LINKS = (
+    "http://creativecommons.org/publicdomain/zero/1.0/legalcode",
+    "http://creativecommons.org/licenses/by/4.0/legalcode",
+)
+SQL_OPEN = "license IN (" + ", ".join(f"'{x}'" for x in (*OPEN_LICENCES, *OPEN_LICENCE_LINKS)) + ")"
 COUNTS_SQL = (
     f"SELECT {SQL_AREA} AS area, {SQL_SPECIES} AS specieskey, COUNT(*) AS records "
     "FROM occurrence WHERE occurrencestatus = 'DETECTED' AND basisofrecord IN ("
     + ", ".join(f"'{b}'" for b in COUNTED)
-    + f") AND {SQL_SPECIES} IS NOT NULL GROUP BY {SQL_AREA}, {SQL_SPECIES}"
+    + f") AND {SQL_OPEN} AND {SQL_SPECIES} IS NOT NULL GROUP BY {SQL_AREA}, {SQL_SPECIES}"
 )
 DOWNLOAD_WAIT = 4 * 3600  # seconds to wait for GBIF to make the download, at most
 DOWNLOAD_POLL = 60
@@ -127,13 +136,16 @@ LOOKUPS_AT_ONCE = 4
 FORMAT = 1  # manifest format; Thicket refuses a newer one
 CITATION = (
     "Species and record counts: GBIF.org ({date}) GBIF Occurrence Download, "
-    "https://doi.org/{doi}. Names: GBIF Secretariat (2023), GBIF Backbone Taxonomy, "
+    "https://doi.org/{doi} (records published under CC0 or CC BY 4.0). Names: GBIF Secretariat (2023), GBIF Backbone Taxonomy, "
     "checklist dataset, https://doi.org/10.15468/39omei, CC BY 4.0."
 )
 # Whose data the packs hold, as Thicket 1.17.0 and later show it in Settings, word for
 # word: GBIF's, then the newer names' sources (docs/36, section 7). The citation above, and
-# the website, give the details.
-CREDITS = ("GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0",)
+# the website, give the details. Packs made before docs/39 counted every record, and have
+# another credit: GBIF_CREDIT in taxa.py.
+CREDITS = (
+    "GBIF.org (records published under CC0 or CC BY 4.0) and the GBIF Backbone Taxonomy, CC BY 4.0",
+)
 
 # English names: which source to trust first. Birders in the US use the Clements
 # Checklist (eBird's); in Europe, the IOC list is closer to British names. Then general
@@ -315,17 +327,22 @@ STYLES = {
 # A capital I scanned as a small l ("Fiji Crested lguana", "Round lsland Day Gecko"): no
 # English word starts with a small l and then one of these letters (docs/29 step 2)
 MISREAD_I = re.compile(r"(?<!\w)l(?=[bcdfghjkmnpqrstvwxz])")
+# A capital after an apostrophe ("Dryad'S Saddle", "Swan'S-Neck Leafy Moss"): only an S on
+# its own, never "O'Shea's" (docs/39)
+CAPITAL_S = re.compile(r"(?<=\w['’`])S(?!\w)")
 
 
 def tidy(name: str) -> str | None:
     """A usable common name, or None: no lists or combinations ("House/Italian Sparrow",
     "Fox, Red Fox", "Northern Cardinal (Common)"), all-lowercase names capitalised, and a
-    capital I that was scanned as a small l put right."""
+    capital I that was scanned as a small l, or a capital S after an apostrophe, put right."""
     name = " ".join(name.split())
     if not name or any(ch in name for ch in "/(),;[]") or len(name) > 60:
         return None
     all_lowercase = name == name.lower()
     name = MISREAD_I.sub("I", name)
+    if name != name.upper():
+        name = CAPITAL_S.sub("s", name)
     if all_lowercase:
         name = " ".join(w[:1].upper() + w[1:] for w in name.split(" "))
     return name
@@ -1197,7 +1214,13 @@ def counts_download(key: str | None) -> dict:
             )
         key = request_download(user, password)
         print(f"Asked GBIF for the counts: download {key}", flush=True)
-    return wait_for_download(key)
+    info = wait_for_download(key)
+    if SQL_OPEN not in info.get("request", {}).get("sql", ""):
+        raise SystemExit(
+            f"GBIF's download {key} doesn't count only the openly licensed records, as the "
+            "packs' credit says (docs/39)"
+        )
+    return info
 
 
 # ---- the Backbone file ------------------------------------------------------------------

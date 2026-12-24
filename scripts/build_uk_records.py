@@ -40,7 +40,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from build_species_packs import COUNTED, _rows, download_rows  # noqa: E402  (finds src/)
+from build_species_packs import (  # noqa: E402  (finds src/)
+    COUNTED,
+    OPEN_LICENCES,
+    _rows,
+    download_rows,
+)
 
 from wildlife.domain.look_for import NOT_WILDLIFE, group_of, plain  # noqa: E402
 
@@ -49,7 +54,6 @@ OUT = SPECIES / "uk_records.json.gz"
 KEEP = 150  # species in each group: the list shows 100, and some may be ones you've hidden
 ASK = 100  # species in one question to GBIF
 SEARCH = "https://api.gbif.org/v1/occurrence/search"
-OPEN_LICENCES = ("CC0_1_0", "CC_BY_4_0")
 SOURCE = "GBIF.org ({date}) UK occurrence records published under CC0 or CC BY 4.0"
 KINGDOMS = ("Animalia", "Plantae", "Fungi")
 GONE = {"Canis lupus"}  # the Wolf: its UK records are old bones and captive animals

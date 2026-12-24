@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
+from build_species_packs import CREDITS
 from check_species_packs import _shown_names, credit_problems, shrunk
 
 
@@ -49,7 +50,7 @@ def test_names_thicket_didnt_keep_are_a_problem():
 
 
 def test_the_pack_lists_credits_must_be_ones_thicket_shows_gbifs_first():
-    gbif = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+    (gbif,) = CREDITS
     assert credit_problems({"credits": [gbif]}) == []
     assert credit_problems({"credits": [gbif, "Catalogue of Life, CC BY 4.0"]}) == []
     for wrong in (
@@ -59,6 +60,7 @@ def test_the_pack_lists_credits_must_be_ones_thicket_shows_gbifs_first():
         [gbif, "<b>Catalogue of Life</b>"],  # markup: Thicket leaves all of them out
         [gbif, "x" * 201],  # too long
         gbif,  # not a list
+        ["GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"],  # as before docs/39
     ):
         assert credit_problems({"credits": wrong}) != [], wrong
     # Packs with names from newer sources (docs/36) credit them as well as GBIF
