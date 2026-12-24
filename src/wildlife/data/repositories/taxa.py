@@ -824,8 +824,8 @@ def packs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 # A region's pack installed before 1.17.0, or from a pack list without credits, holds
 # GBIF's data only (docs/36, section 7)
 GBIF_CREDIT = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
-# Packs with that credit count every record, and some records' licence is CC BY-NC. Newer
-# packs count only the open ones, and their credit says so (docs/39, section 1)
+# Some of the records the packs count are CC BY-NC. Packs made since docs/39 say so
+# themselves, in these words, so the two read as one
 GBIF_CREDIT_SHOWN = f"{GBIF_CREDIT} (some record counts CC BY-NC 4.0)"
 
 

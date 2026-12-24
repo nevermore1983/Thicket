@@ -207,7 +207,7 @@ def components() -> list[Component]:
         ),
         Component(
             "Region species packs (downloaded in the app, not included here)",
-            "CC BY 4.0 (names); record counts from GBIF-mediated data",
+            "CC BY 4.0 (names); CC BY-NC 4.0 (some of the records counted)",
             "https://www.gbif.org/",
             [],
             "",

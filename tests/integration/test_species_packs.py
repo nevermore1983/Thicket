@@ -154,7 +154,7 @@ def test_each_source_is_credited_once_whichever_packs_name_it(ctx):
 def test_packs_that_counted_every_record_say_some_are_non_commercial(ctx):
     """docs/39, section 1: packs made before then credit GBIF with "CC BY 4.0", but some
     of the records they count are CC BY-NC. Said once, whether the pack has that credit or
-    none; a newer pack's credit is shown as it is."""
+    none; a newer pack says it itself, in the same words."""
     old = [taxa_repo.GBIF_CREDIT, "Wikidata, CC0"]
     install(ctx, credits=old)
     install(ctx, region="us-or", name="Oregon")  # no credits
@@ -162,6 +162,8 @@ def test_packs_that_counted_every_record_say_some_are_non_commercial(ctx):
         "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0 (some record counts CC BY-NC 4.0)",
         "Wikidata, CC0",
     ]
+    install(ctx, credits=[taxa_repo.GBIF_CREDIT_SHOWN, "Wikidata, CC0"])  # updated
+    assert ctx.catalogue.pack_credits() == [taxa_repo.GBIF_CREDIT_SHOWN, "Wikidata, CC0"]
 
 
 def test_existing_uk_data_moves_to_the_new_tables(paths):

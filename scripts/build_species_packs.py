@@ -63,7 +63,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from wildlife.data.repositories.taxa import binomial_of, same_species_word  # noqa: E402
+from wildlife.data.repositories.taxa import (  # noqa: E402
+    GBIF_CREDIT_SHOWN,
+    binomial_of,
+    same_species_word,
+)
 from wildlife.domain.names import TRADITIONAL_CHINESE  # noqa: E402
 from wildlife.domain.regions import (  # noqa: E402  (one list of regions, shared with the app)
     AFRICA,
@@ -110,20 +114,11 @@ SQL_AREA = (
 # is from Catalogue of Life. The GBIF Backbone keys, which the names come from, are
 # under gbif_classification.
 SQL_SPECIES = "occurrence.gbif_classification.specieskey"
-# Only records anyone may use for anything are counted: CC0 and CC BY, not CC BY-NC
-# (docs/39). As GBIF's search writes the licences, and as its downloads' own records do: its
-# guide doesn't say which the table has.
-OPEN_LICENCES = ("CC0_1_0", "CC_BY_4_0")
-OPEN_LICENCE_LINKS = (
-    "http://creativecommons.org/publicdomain/zero/1.0/legalcode",
-    "http://creativecommons.org/licenses/by/4.0/legalcode",
-)
-SQL_OPEN = "license IN (" + ", ".join(f"'{x}'" for x in (*OPEN_LICENCES, *OPEN_LICENCE_LINKS)) + ")"
 COUNTS_SQL = (
     f"SELECT {SQL_AREA} AS area, {SQL_SPECIES} AS specieskey, COUNT(*) AS records "
     "FROM occurrence WHERE occurrencestatus = 'DETECTED' AND basisofrecord IN ("
     + ", ".join(f"'{b}'" for b in COUNTED)
-    + f") AND {SQL_OPEN} AND {SQL_SPECIES} IS NOT NULL GROUP BY {SQL_AREA}, {SQL_SPECIES}"
+    + f") AND {SQL_SPECIES} IS NOT NULL GROUP BY {SQL_AREA}, {SQL_SPECIES}"
 )
 DOWNLOAD_WAIT = 4 * 3600  # seconds to wait for GBIF to make the download, at most
 DOWNLOAD_POLL = 60
@@ -136,16 +131,14 @@ LOOKUPS_AT_ONCE = 4
 FORMAT = 1  # manifest format; Thicket refuses a newer one
 CITATION = (
     "Species and record counts: GBIF.org ({date}) GBIF Occurrence Download, "
-    "https://doi.org/{doi} (records published under CC0 or CC BY 4.0). Names: GBIF Secretariat (2023), GBIF Backbone Taxonomy, "
-    "checklist dataset, https://doi.org/10.15468/39omei, CC BY 4.0."
+    "https://doi.org/{doi} (some records CC BY-NC 4.0). Names: GBIF Secretariat (2023), "
+    "GBIF Backbone Taxonomy, checklist dataset, https://doi.org/10.15468/39omei, CC BY 4.0."
 )
 # Whose data the packs hold, as Thicket 1.17.0 and later show it in Settings, word for
 # word: GBIF's, then the newer names' sources (docs/36, section 7). The citation above, and
-# the website, give the details. Packs made before docs/39 counted every record, and have
-# another credit: GBIF_CREDIT in taxa.py.
-CREDITS = (
-    "GBIF.org (records published under CC0 or CC BY 4.0) and the GBIF Backbone Taxonomy, CC BY 4.0",
-)
+# the website, give the details. Some of the records counted are CC BY-NC, and GBIF's says
+# so: counting only the open ones would drop 15% of the packs' species (docs/39, section 8).
+CREDITS = (GBIF_CREDIT_SHOWN,)
 
 # English names: which source to trust first. Birders in the US use the Clements
 # Checklist (eBird's); in Europe, the IOC list is closer to British names. Then general
@@ -1214,13 +1207,7 @@ def counts_download(key: str | None) -> dict:
             )
         key = request_download(user, password)
         print(f"Asked GBIF for the counts: download {key}", flush=True)
-    info = wait_for_download(key)
-    if SQL_OPEN not in info.get("request", {}).get("sql", ""):
-        raise SystemExit(
-            f"GBIF's download {key} doesn't count only the openly licensed records, as the "
-            "packs' credit says (docs/39)"
-        )
-    return info
+    return wait_for_download(key)
 
 
 # ---- the Backbone file ------------------------------------------------------------------

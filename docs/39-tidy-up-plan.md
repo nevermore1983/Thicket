@@ -1,12 +1,14 @@
 # Tidy-up after 1.19.0: plan
 
-**Date:** 24 December 2026. **Target:** Thicket 1.19.1, and a new set of region packs.
+**Date:** 24 December 2026. **Target:** Thicket 1.19.1.
 
-**Your choices (24 Dec):** option A, count only open records; and yes to the shrinking sidebar.
+**Your choices (24 Dec):** yes to the shrinking sidebar. Option A at first; after the trial count (section 8), **option B**: keep every record, and say so in the credit.
 
 **Step 1 done (24 Dec):** the app's fixes; results in section 6.
 
-**Step 2 under way (24 Dec):** the builder's changes are made (section 7). The trial count is next.
+**Step 2 done (24 Dec):** the pack builder (sections 7 to 9).
+
+**Step 3 prepared (24 Dec):** 1.19.1 (section 9).
 
 Three small problems turned up while building the last few features:
 
@@ -41,7 +43,7 @@ The UK's numbers, new in 1.19.0, already count only open records.
 
 The builder asks GBIF to count only CC0 and CC BY records, as the UK's numbers do. The credit is then true as it stands, and anyone can use the packs for anything, like Thicket itself.
 
-**What it costs:** a species with only non-commercial records in a region leaves that region's pack. I compared six groups (birds, mammals, butterflies and moths, orchids and their relatives, daisies and their relatives, fungi):
+**(Wrong, as the trial showed: section 8.)** **What it costs:** a species with only non-commercial records in a region leaves that region's pack. I compared six groups (birds, mammals, butterflies and moths, orchids and their relatives, daisies and their relatives, fungi):
 
 | Region | Species that would go | Of those, with 10 or more records |
 |---|---|---|
@@ -111,8 +113,40 @@ The data file's structure doesn't change, so there's no "Updating your data" ste
 
 ## 7. Step 2: the pack builder
 
+**(Only the capitals fix stayed: section 9.)**
+
 - **Capitals:** a lone capital S after an apostrophe becomes a small one, unless the whole name is in capitals. Run over every English name in my test packs, the rule changed only the names it should.
 - **Open records only:** the question sent to GBIF now counts only CC0 and CC BY records. A test runs it on a small made-up table, with one record of each licence.
 - **How GBIF writes the licences:** its guide doesn't say how its tables write them. Its search says "CC_BY_4_0"; its download records use web addresses. The question accepts both, for the two open licences only. If neither is right, the trial comes back empty and the builder stops.
 - **The new credit:** "GBIF.org (records published under CC0 or CC BY 4.0) and the GBIF Backbone Taxonomy, CC BY 4.0". Every version since 1.17.0 shows it, as it comes with the packs.
 - **A safeguard:** the builder can reuse an earlier GBIF count. It now refuses one that counted every record, so the new credit can't go on old numbers.
+
+## 8. The trial count (24 Dec)
+
+GBIF download [0015941-261214114630708](https://doi.org/10.15468/dl.mt3888), ready in 15 minutes. It worked: GBIF marks it CC BY 4.0, and 32 of 32 numbers checked against GBIF's search agree. Compared with the count of 4 December that today's packs come from (every licence, species with 5 or more records):
+
+| | Species entries, all regions | Regions that would lose over a fifth |
+|---|---|---|
+| Today | 3,481,774 | |
+| Open records only | 2,950,617 (15% fewer) | 114 of 318 |
+
+- **The worst:** Macao keeps 23% of its species, Serbia and Andorra 31%, Hong Kong 48%, Poland 61%, Spain 65%.
+- **Why section 1.2 was wrong:** I counted a species as kept if it had a single open record. A pack needs five. I also tried only three countries, and none of them was among the badly hit ones.
+- **What would go:** hardly any of the most recorded species (14 of New Zealand's top 1,000; at most 2 in the seven other countries I checked). But moths suffer badly: Poland would lose 1,335 of its 2,514 butterflies and moths, the November Moth would leave Spain's pack, and Roe Deer would leave South Korea's. A quarter of the species with English names in Poland's and Spain's packs would go.
+
+**A lower cut-off** wins some back, at a price:
+
+| Open records needed | Today's entries kept | Rarer ones added | Packs under 80% |
+|---|---|---|---|
+| 5 | 84.6% | 3,373 | 114 |
+| 3 | 90.5% | 605,013 | 13 |
+| 2 | 93.0% | 1,274,606 | 3 |
+| 1 | 95.7% | 2,864,332 | 1 |
+
+The ones added have so few records that more of them will be mistakes or strays, and the packs grow. Even at 2, Poland loses 993 butterflies and moths.
+
+## 9. Option B, and 1.19.1 (24 Dec)
+
+- **The builder** counts every record again. The licence filter and its safeguard are gone; the capitals fix stays.
+- **The credit** the builder writes for new packs is now word for word what 1.19.1 shows for today's: "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0 (some record counts CC BY-NC 4.0)". So it appears once, whichever packs you have.
+- **No new packs for now.** The capitals are the only change they'd bring, so that waits until the packs are next built.
