@@ -8,7 +8,7 @@
 
 **Step 2 done (24 Dec):** the list is on My species, and the Redpoll counts on the life list. Results in section 11.
 
-**Step 3 prepared (24 Dec):** the credit, the words and the changelog for 1.19.0: section 12.
+**Step 3 done (24 Dec):** the credit, the words and the changelog (section 12). Released as 1.19.0.
 
 Thicket shows what you've seen. It doesn't show what you haven't, so it can't answer "what's common round here that I've never noticed?". This plan adds that: the most recorded species in your region that aren't on your life list, group by group.
 

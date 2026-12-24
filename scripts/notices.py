@@ -9,6 +9,7 @@ Output in the app folder:
 
 from __future__ import annotations
 
+import gzip
 import importlib.metadata as md
 import json
 import shutil
@@ -84,6 +85,9 @@ def components() -> list[Component]:
     fonts = SRC / "resources" / "fonts"
     catalogue = json.loads(
         (SRC / "resources" / "species" / "catalogue_info.json").read_text(encoding="utf-8")
+    )
+    uk_records = json.loads(
+        gzip.decompress((SRC / "resources" / "species" / "uk_records.json.gz").read_bytes())
     )
     lgpl = [PACKAGING / "LGPL-3.0.txt", PACKAGING / "GPL-3.0.txt"]
     return [
@@ -193,14 +197,24 @@ def components() -> list[Component]:
             "changes. Licence: https://creativecommons.org/licenses/by/4.0/",
         ),
         Component(
-            "US species packs (downloaded in the app, not included here)",
+            "The UK's most recorded species (record counts)",
+            uk_records["licence"],
+            "https://www.gbif.org/",
+            [],
+            uk_records["retrieved"],
+            uk_records["source"] + ". Counted for Thicket (scripts/build_uk_records.py). "
+            "Licence: https://creativecommons.org/licenses/by/4.0/",
+        ),
+        Component(
+            "Region species packs (downloaded in the app, not included here)",
             "CC BY 4.0 (names); record counts from GBIF-mediated data",
             "https://www.gbif.org/",
             [],
             "",
-            "Species packs for US states are built from GBIF: species and record counts from "
-            "GBIF.org's occurrence search, names from GBIF Secretariat, GBIF Backbone Taxonomy, "
-            "https://doi.org/10.15468/39omei. Each pack's manifest carries the full citation.",
+            "Built from GBIF: species and record counts from GBIF.org occurrence downloads, "
+            "names from GBIF Secretariat, GBIF Backbone Taxonomy, "
+            "https://doi.org/10.15468/39omei, and other lists. Settings in Thicket credits "
+            "each source, and the packs' manifest carries the full citation.",
         ),
         Component(
             "PyInstaller bootloader",

@@ -147,7 +147,7 @@ Category colours mark identity on map pins, calendar dots and legends. Many colo
 
 - **Side panel instead of dialogs.** On wide windows (≥ 1240 px) the panel *pushes* the page aside, so the calendar or map stays fully visible. On narrower windows it slides over the page. Panels stack: Sighting › Species › back.
 - **Dialogs only where they're right:** first-run setup, export, bulk change, keyboard shortcuts. There are no "Are you sure?" pop-ups. Deletes go to the recycle bin with **Undo**.
-- **Sidebar** collapses to an icon rail below 860 px wide.
+- **Sidebar** collapses to an icon rail while the window is too narrow for everything: the smallest window with the side panel open (docs/39).
 - **Minimum supported window:** 1024 × 640. Every page was checked down to phone width with no sideways scrolling.
 
 ---

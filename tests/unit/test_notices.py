@@ -47,6 +47,7 @@ def test_notices_and_licence_texts_are_written(tmp_path):
     assert gpl.lstrip().startswith("GNU GENERAL PUBLIC LICENSE")
     assert "END OF TERMS AND CONDITIONS" in gpl
     assert "Natural History Museum" in text  # the species list's required attribution
+    assert "UK occurrence records published under CC0 or CC BY 4.0" in text  # docs/39
     assert "Natural Earth (the offline world map) 5.1.2" in text  # read from the tiles file
 
 

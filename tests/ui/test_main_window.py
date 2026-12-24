@@ -9,7 +9,7 @@ from wildlife.config.settings import Theme
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import PlaceDraft, SightingDraft
 from wildlife.ui.components.common import PathLabel
-from wildlife.ui.main_window import NAV
+from wildlife.ui.main_window import NAV, SETTINGS
 from wildlife.ui.panels.place_editor import PlaceEditor
 from wildlife.ui.panels.sighting_detail import SightingDetail
 from wildlife.ui.panels.sighting_editor import SightingEditor, normalise_time
@@ -40,6 +40,46 @@ def test_every_page_opens(window, qtbot):
         assert window.current_page() == entry.key
 
 
+def panel_fits(window) -> bool:
+    edge = window.panel.mapTo(window, window.panel.rect().topRight()).x() + 1
+    return window.panel.isVisible() and edge == window.width()
+
+
+def test_the_side_panel_fits_the_smallest_window(window, qtbot):
+    """docs/39, section 3: 42 pixels of it were past the edge. The sidebar makes room by
+    shrinking to icons while the panel is open, and comes back when it closes."""
+
+    window.resize(window.minimumSize())
+    button = window._nav_buttons["map"]
+    for entry in (*NAV, SETTINGS):
+        window.go(entry.key)
+        assert button.text() == "Map" and window._brand_name.isVisible()
+        window.open_species(taxon_id(window.ctx, "Erithacus rubecula"))
+        qtbot.waitUntil(lambda: panel_fits(window), timeout=2000)
+        assert button.text() == "" and not window._brand_name.isVisible()
+        assert button.accessibleName() == "Map" and button.toolTip().startswith("Map")
+        window.panel.close_panel()
+        assert button.text() == "Map"
+
+
+@pytest.mark.parametrize("outing", [False, True])
+def test_the_side_panel_fits_at_every_width(window, qtbot, outing):
+    """Windows a little wider than the smallest, where the sidebar's labels come back; and
+    during an outing, whose button in the top bar needs room."""
+    if outing:
+        window.ctx.outings.start(title="A walk with quite a long name along the river")
+        qtbot.waitUntil(window.outing_chip.isVisible, timeout=2000)
+    window.open_species(taxon_id(window.ctx, "Erithacus rubecula"))
+    button = window._nav_buttons["map"]
+    assert button.text() == "Map"  # 1,360 px: room for all
+    for width in range(1200, 1023, -4):
+        window.resize(width, 640)
+        assert button.text() == ("Map" if width >= 1108 else ""), width
+        qtbot.waitUntil(lambda: panel_fits(window), timeout=1000)
+    window.resize(1360, 860)
+    assert button.text() == "Map"
+
+
 def test_theme_switch_from_settings_is_saved(window, qtbot):
     window.go("settings")
     choice = window.settings_page.theme_choice
@@ -61,8 +101,8 @@ def test_theme_switch_after_settings_redraw_their_rows(window, qtbot):
     assert window.theme.tokens is LIGHT  # and pytest-qt saw no errors in Qt's event loop
 
 
-def test_pages_are_narrow_enough_for_the_sidebar_to_collapse(window):
-    """The sidebar shrinks below 900 px, so at full width (228 px) no page may need over 671."""
+def test_pages_are_narrow_enough_for_the_smallest_window(window):
+    """1,024 px, less the sidebar (228), leaves 796: well inside that."""
     for i in range(window.pages.count()):
         page = window.pages.widget(i)
         assert page.minimumSizeHint().width() <= 671, type(page).__name__
@@ -87,14 +127,6 @@ def test_a_long_folder_path_doesnt_widen_settings(window, tmp_path, qtbot):
     (copy,) = label.actions()
     copy.trigger()
     assert QApplication.clipboard().text() == shown
-
-
-def test_sidebar_collapses_when_narrow(window):
-    window.setMinimumSize(0, 0)
-    window.resize(820, 700)
-    assert window._nav_buttons["map"].text() == ""
-    window.resize(1280, 800)
-    assert window._nav_buttons["map"].text() == "Map"
 
 
 # ---- adding ------------------------------------------------------------------------

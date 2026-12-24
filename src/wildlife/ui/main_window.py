@@ -28,7 +28,7 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import SightingDraft
 from wildlife.domain.names import cjk_script
 from wildlife.ui.components.common import button, freed_after
-from wildlife.ui.components.side_panel import SidePanel
+from wildlife.ui.components.side_panel import PANEL_WIDTH, SidePanel
 from wildlife.ui.components.toast import ToastHost
 from wildlife.ui.components.visuals import plural
 from wildlife.ui.dialogs import SearchPopup
@@ -81,7 +81,8 @@ NAV = (
     NavEntry("places", "Places", "pin"),
 )
 SETTINGS = NavEntry("settings", "Settings", "settings")
-RAIL_BELOW = 900  # window width at which the sidebar shrinks to icons
+SIDEBAR, SIDEBAR_ICONS = 228, 60  # its width, and when shrunk to icons
+PAGE_NEEDS = 440  # beside the side panel; with less, the panel is pushed off the edge
 REFRESH_ON = {  # which data changes each page cares about
     "dashboard": {"sightings", "places", "photos", "backup", "settings", "taxa"},
     "sightings": {"sightings", "outings", "places", "taxa", "settings"},
@@ -116,6 +117,8 @@ class MainWindow(PanelActions, QMainWindow):
         main.addWidget(self.pages, 1)
         layout.addLayout(main, 1)
         self.panel = SidePanel(theme)
+        self.panel.opened.connect(self._fit_sidebar)
+        self.panel.closed.connect(self._fit_sidebar)
         layout.addWidget(self.panel)
         self.toasts = ToastHost(root, theme)
 
@@ -144,7 +147,7 @@ class MainWindow(PanelActions, QMainWindow):
     def _build_sidebar(self) -> QWidget:
         side = QWidget()
         side.setObjectName("Sidebar")
-        side.setFixedWidth(228)
+        side.setFixedWidth(SIDEBAR)
         v = QVBoxLayout(side)
         v.setContentsMargins(8, 12, 8, 12)
         v.setSpacing(2)
@@ -560,8 +563,13 @@ class MainWindow(PanelActions, QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        rail = self.width() < RAIL_BELOW
-        self._sidebar.setFixedWidth(60 if rail else 228)
+        self._fit_sidebar()
+
+    def _fit_sidebar(self) -> None:
+        """Shrink the sidebar to icons while the side panel is open and the window is too
+        narrow for all three (docs/39, section 3)."""
+        rail = not self.panel.isHidden() and self.width() < SIDEBAR + PAGE_NEEDS + PANEL_WIDTH
+        self._sidebar.setFixedWidth(SIDEBAR_ICONS if rail else SIDEBAR)
         self._brand_name.setVisible(not rail)
         self._brand_sub.setVisible(not rail)
         for entry in (*NAV, SETTINGS):

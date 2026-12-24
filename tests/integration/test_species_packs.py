@@ -131,11 +131,12 @@ def test_each_source_is_credited_once_whichever_packs_name_it(ctx):
     """docs/36, section 7: a pack keeps the credits its list gave. A pack installed before
     1.17.0, or from a list without credits, is GBIF's alone. The UK list is credited on
     its own, so it has none here."""
-    gbif = taxa_repo.GBIF_CREDIT
+    gbif = "GBIF.org, open records, CC BY 4.0"
     newer = [gbif, "Catalogue of Life, CC BY 4.0", "Wikidata, CC0"]
     assert ctx.catalogue.pack_credits() == []  # the UK list alone
     install(ctx)
-    assert ctx.catalogue.pack_credits() == [gbif]
+    assert ctx.catalogue.pack_credits() == [taxa_repo.GBIF_CREDIT_SHOWN]
+    install(ctx, credits=[gbif])
     install(ctx, region="us-or", name="Oregon", credits=newer)
     assert ctx.catalogue.pack_credits() == newer  # GBIF's once
     install(ctx, credits=[gbif, "Wikidata, CC0", "Another list, CC0"])  # California updated
@@ -146,7 +147,21 @@ def test_each_source_is_credited_once_whichever_packs_name_it(ctx):
         "Catalogue of Life, CC BY 4.0",
     ]
     install(ctx, region="us-or", name="Oregon")  # Oregon updated from a list without them
-    assert ctx.catalogue.pack_credits() == [gbif, "Wikidata, CC0", "Another list, CC0"]
+    shown = [gbif, "Wikidata, CC0", "Another list, CC0", taxa_repo.GBIF_CREDIT_SHOWN]
+    assert ctx.catalogue.pack_credits() == shown
+
+
+def test_packs_that_counted_every_record_say_some_are_non_commercial(ctx):
+    """docs/39, section 1: packs made before then credit GBIF with "CC BY 4.0", but some
+    of the records they count are CC BY-NC. Said once, whether the pack has that credit or
+    none; a newer pack's credit is shown as it is."""
+    old = [taxa_repo.GBIF_CREDIT, "Wikidata, CC0"]
+    install(ctx, credits=old)
+    install(ctx, region="us-or", name="Oregon")  # no credits
+    assert ctx.catalogue.pack_credits() == [
+        "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0 (some record counts CC BY-NC 4.0)",
+        "Wikidata, CC0",
+    ]
 
 
 def test_existing_uk_data_moves_to_the_new_tables(paths):

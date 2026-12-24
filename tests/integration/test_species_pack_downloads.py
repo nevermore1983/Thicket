@@ -88,6 +88,7 @@ def test_a_pack_is_downloaded_checked_and_installed(ctx, internet):
 
 
 GBIF = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+GBIF_SHOWN = f"{GBIF} (some record counts CC BY-NC 4.0)"  # docs/39
 CREDITS = [GBIF, "IOC World Bird List, multilingual version, CC BY 3.0", "Wikidata, CC0"]
 
 
@@ -98,7 +99,7 @@ def test_a_pack_keeps_the_credits_the_list_gives(ctx, internet):
     (pack,) = ctx.species_packs.offered()
     assert pack.credits == tuple(CREDITS)
     ctx.species_packs.install(pack)
-    assert ctx.catalogue.pack_credits() == CREDITS
+    assert ctx.catalogue.pack_credits() == [GBIF_SHOWN, *CREDITS[1:]]
 
 
 def test_a_list_without_credits_credits_gbif_as_before(ctx, internet):
@@ -106,7 +107,7 @@ def test_a_list_without_credits_credits_gbif_as_before(ctx, internet):
     (pack,) = ctx.species_packs.offered()
     assert pack.credits == ()
     ctx.species_packs.install(pack)
-    assert ctx.catalogue.pack_credits() == [GBIF]
+    assert ctx.catalogue.pack_credits() == [GBIF_SHOWN]
 
 
 @pytest.mark.parametrize(
@@ -128,7 +129,7 @@ def test_credits_that_arent_short_plain_texts_are_left_out(ctx, internet, credit
     (pack,) = ctx.species_packs.offered()  # the pack is still offered
     assert pack.credits == ()
     ctx.species_packs.install(pack)
-    assert ctx.catalogue.pack_credits() == [GBIF]
+    assert ctx.catalogue.pack_credits() == [GBIF_SHOWN]
 
 
 def test_a_pack_that_doesnt_match_its_checksum_is_not_installed(ctx, internet):

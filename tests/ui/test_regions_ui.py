@@ -155,7 +155,7 @@ def test_settings_credits_the_sources_the_pack_list_names(window):
         )
     window.settings_page.refresh()
     texts = [label.text() for label in window.settings_page.findChildren(QLabel)]
-    line = f"Species packs (2): {gbif}; Wikidata, CC0"
+    line = f"Species packs (2): {gbif} (some record counts CC BY-NC 4.0); Wikidata, CC0"
     assert sum(line in text for text in texts) == 2  # the species list's row, and About's
 
 

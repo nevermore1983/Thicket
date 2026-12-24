@@ -37,6 +37,7 @@ class PanelView(QWidget):
 
 
 class SidePanel(QFrame):
+    opened = Signal()
     closed = Signal()
 
     def __init__(self, theme: ThemeManager) -> None:
@@ -91,7 +92,9 @@ class SidePanel(QFrame):
         self._stack.addWidget(view)
         self._stack.setCurrentWidget(view)
         self._update_head()
-        self.show()
+        if self.isHidden():
+            self.show()
+            self.opened.emit()
         view.on_shown()
 
     def replace_top(self, view: PanelView) -> None:

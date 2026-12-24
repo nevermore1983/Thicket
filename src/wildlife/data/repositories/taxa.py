@@ -824,6 +824,9 @@ def packs(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 # A region's pack installed before 1.17.0, or from a pack list without credits, holds
 # GBIF's data only (docs/36, section 7)
 GBIF_CREDIT = "GBIF.org and the GBIF Backbone Taxonomy, CC BY 4.0"
+# Packs with that credit count every record, and some records' licence is CC BY-NC. Newer
+# packs count only the open ones, and their credit says so (docs/39, section 1)
+GBIF_CREDIT_SHOWN = f"{GBIF_CREDIT} (some record counts CC BY-NC 4.0)"
 
 
 def pack_credits(conn: sqlite3.Connection) -> list[str]:
@@ -834,6 +837,8 @@ def pack_credits(conn: sqlite3.Connection) -> list[str]:
         "SELECT credits FROM species_pack WHERE source = 'gbif' ORDER BY name"
     ):
         for credit in json.loads(stored) if stored else [GBIF_CREDIT]:
+            if credit == GBIF_CREDIT:
+                credit = GBIF_CREDIT_SHOWN
             if credit not in credits:
                 credits.append(credit)
     return credits
