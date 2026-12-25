@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -110,15 +111,26 @@ class FirstRunDialog(QDialog):
         install.layout().addWidget(self.progress)
         install.layout().addWidget(self.progress_text)
         self.install_index = self.pages.addWidget(install)
+        self.tell = None
         if not updating:
-            self.pages.addWidget(
-                self._page(
-                    "Your data is backed up automatically",
-                    "Thicket makes a verified backup every day and when you close it after changes. For the best "
-                    "protection, choose a backup folder on another drive (or a cloud-synced folder) in "
-                    "<b>Settings › Backup</b>.",
-                )
+            last = self._page(
+                "Your data is backed up automatically",
+                "Thicket makes a verified backup every day and when you close it after changes. For the best "
+                "protection, choose a backup folder on another drive (or a cloud-synced folder) in "
+                "<b>Settings › Backup</b>.",
             )
+            self.tell = QCheckBox("Tell me when there's a new version of Thicket")
+            self.tell.setChecked(ctx.settings.current.tell_of_updates)
+            how = QLabel(
+                "Checks GitHub at most once a day. You can change it later in Settings › "
+                "Online features."
+            )
+            how.setProperty("role", "muted")
+            how.setWordWrap(True)
+            last.layout().addSpacing(10)
+            last.layout().addWidget(self.tell)
+            last.layout().addWidget(how)
+            self.pages.addWidget(last)
         self._update_step()
 
     def _page(self, title: str, text: str) -> QWidget:
@@ -160,6 +172,8 @@ class FirstRunDialog(QDialog):
             )
             return
         if self.pages.currentIndex() == self.pages.count() - 1:
+            if self.tell is not None:
+                self.ctx.settings.update(tell_of_updates=self.tell.isChecked())
             self.accept()
             return
         self.pages.setCurrentIndex(self.pages.currentIndex() + 1)

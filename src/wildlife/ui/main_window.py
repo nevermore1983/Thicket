@@ -84,7 +84,7 @@ SETTINGS = NavEntry("settings", "Settings", "settings")
 SIDEBAR, SIDEBAR_ICONS = 228, 60  # its width, and when shrunk to icons
 PAGE_NEEDS = 522  # beside the side panel; with less, some pages scroll sideways (docs/41)
 REFRESH_ON = {  # which data changes each page cares about
-    "dashboard": {"sightings", "places", "photos", "backup", "settings", "taxa"},
+    "dashboard": {"sightings", "places", "photos", "backup", "settings", "taxa", "updates"},
     "sightings": {"sightings", "outings", "places", "taxa", "settings"},
     "calendar": {"sightings", "outings", "taxa", "settings"},
     "map": {"sightings", "taxa", "settings"},
@@ -418,6 +418,9 @@ class MainWindow(PanelActions, QMainWindow):
             self.map_page.places_changed()
         if topic == "settings":
             self.map_page.settings_changed()
+            self.check_for_update()  # perhaps you've just asked to be told
+        if topic == "updates":
+            self.settings_page.show_update_status()
         if topic == "taxa":  # perhaps another region, or its names in another language
             self._follow_region_script()
         view = self.panel.current()
@@ -451,6 +454,7 @@ class MainWindow(PanelActions, QMainWindow):
         self._stale.update(REFRESH_ON)
         self._refresh_visible()
         self._schedule_new_day()
+        self.check_for_update()
 
     def show_date(self, q: DateQuery) -> None:
         """A date chosen in search ("May 2025"): open it in the calendar."""
@@ -537,6 +541,12 @@ class MainWindow(PanelActions, QMainWindow):
             log.warning("Slimming old backups stopped: %s", exc)
 
         run_in_background(self.ctx.backup.slim_old_backups, on_done=done, on_error=failed)
+
+    # ---- new versions -------------------------------------------------------------
+    def check_for_update(self) -> None:
+        """In the background, if you asked to be told and today's check hasn't been made."""
+        if self.ctx.updates.is_due():
+            run_in_background(self.ctx.updates.check_if_due)
 
     # ---- helpers ------------------------------------------------------------------
     def _toast(self, message: str, undo, open_=None) -> None:

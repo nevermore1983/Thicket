@@ -24,7 +24,11 @@ from wildlife.ui.workers import run_in_background
 
 
 class StatTile(QFrame):
-    def __init__(self, label: str, value: str, delta: str = "", good: bool = False) -> None:
+    """A headline number. `small` type is for dates, which are longer than numbers."""
+
+    def __init__(
+        self, label: str, value: str, delta: str = "", good: bool = False, small: bool = False
+    ) -> None:
         super().__init__()
         self.setObjectName("Tile")
         v = QVBoxLayout(self)
@@ -34,6 +38,7 @@ class StatTile(QFrame):
         top.setObjectName("TileLabel")
         value_label = QLabel(value)
         value_label.setObjectName("TileValue")
+        value_label.setProperty("small", small)
         v.addWidget(top)
         v.addWidget(value_label)
         if delta:

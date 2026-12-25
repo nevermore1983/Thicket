@@ -5,11 +5,14 @@ from __future__ import annotations
 from datetime import date, datetime
 from itertools import pairwise
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QVBoxLayout, QWidget
 
+from wildlife import __version__
 from wildlife.context import AppContext
 from wildlife.domain.filters import SightingFilter
+from wildlife.services.updates import whats_new_url
 from wildlife.ui.components.activity import ActivityStrip
 from wildlife.ui.components.charts import Bar, BarChart
 from wildlife.ui.components.common import EmptyState, Page, button
@@ -246,6 +249,19 @@ class DashboardPage(QWidget):
 
         attention, av = _card("Needs attention")
         any_item = False
+        version = self.ctx.updates.notice()
+        if version:
+            any_item = True
+            av.addWidget(
+                attention_row(
+                    self.theme,
+                    "download",
+                    f"Thicket {version} is available",
+                    f"You have {__version__}. Click to see what's new.",
+                    "good",
+                    lambda: QDesktopServices.openUrl(QUrl(whats_new_url(version))),
+                )
+            )
         if n.without_location:
             any_item = True
             av.addWidget(

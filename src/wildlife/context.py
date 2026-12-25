@@ -37,6 +37,7 @@ from wildlife.services.species_packs import SpeciesPacks
 from wildlife.services.spreadsheet_import import SpreadsheetImporter
 from wildlife.services.statistics import StatisticsService
 from wildlife.services.stats import StatsService
+from wildlife.services.updates import UpdateCheck
 from wildlife.services.wildlife_import import WildlifeImporter
 
 log = logging.getLogger(__name__)
@@ -119,6 +120,7 @@ class AppContext:
     import_history: ImportHistory = field(init=False)
     saved_filters: SavedFilters = field(init=False)
     species_notes: SpeciesNotes = field(init=False)
+    updates: UpdateCheck = field(init=False)
 
     def __post_init__(self) -> None:
         self.catalogue = SpeciesCatalogue(self.db, self.events)
@@ -142,6 +144,7 @@ class AppContext:
         self.import_history = ImportHistory(self.db, self.sightings, self.events)
         self.saved_filters = SavedFilters(self.db, self.events)
         self.species_notes = SpeciesNotes(self.db, self.events)
+        self.updates = UpdateCheck(self.db, self.events, self.settings)
         self.spreadsheet = SpreadsheetImporter(
             self.paths, self.db, self.events, self.settings, self.photos
         )
@@ -164,6 +167,7 @@ class AppContext:
         self.inaturalist._today = lambda: today
         self.ebird._today = lambda: today
         self.spreadsheet._today = lambda: today
+        self.updates._today = lambda: today
 
     @classmethod
     def open(cls, paths: DataPaths, while_upgrading: Upgrader = lambda work: work()) -> AppContext:

@@ -4,7 +4,7 @@
 
 **Your choices (25 Dec):** "Needs attention" first when the cards are in one column, and the sidebar shrinks under 1,190 px.
 
-**Step 1 done (25 Dec):** results in section 6. **Step 2 done (25 Dec):** results in section 7.
+**Step 1 done (25 Dec):** results in section 6. **Step 2 done (25 Dec):** results in section 7. **Released as 1.20.1 (25 Dec).**
 
 Two things:
 

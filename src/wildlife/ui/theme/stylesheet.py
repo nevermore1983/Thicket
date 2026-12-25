@@ -234,6 +234,7 @@ QLabel[badge="plain"] {{ background: {t.surface_3}; color: {t.text_2}; border-ra
 QFrame#Tile {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {RADIUS_LG}px; }}
 QLabel#TileLabel {{ color: {t.text_2}; font-size: 12.5px; font-weight: 600; }}
 QLabel#TileValue {{ font-family: "{FONT_DISPLAY}", {fonts}; font-size: 30px; font-weight: 600; color: {t.text}; }}
+QLabel#TileValue[small="true"] {{ font-size: 26px; }}
 QLabel[role="deltaUp"] {{ color: {t.good_text}; font-size: 12.5px; }}
 QLabel[role="delta"] {{ color: {t.text_3}; font-size: 12.5px; }}
 /* ---- calendar ---- */

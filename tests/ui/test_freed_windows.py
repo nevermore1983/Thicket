@@ -6,6 +6,7 @@ Each test opens a window as Thicket does, closes it as you would, then counts th
 windows left. The internet is pretend, and slow on purpose where it matters."""
 
 import time
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -25,10 +26,16 @@ def windows() -> list[str]:
     )
 
 
-def close_soon(before_closing=lambda window: None) -> None:
-    """Close the window or menu that opens next, as soon as it's on screen."""
+@contextmanager
+def closing(before_closing=lambda window: None):
+    """Close the window or menu opened inside this block, as soon as it's on screen. A menu
+    can close by itself first (on a busy PC, when another window comes forward). So this
+    stops looking at the end of the block: it once went on to close a later test's window."""
+    looking = True
 
     def close() -> None:
+        if not looking:
+            return
         window = QApplication.activePopupWidget() or QApplication.activeModalWidget()
         if window is None:
             QTimer.singleShot(20, close)
@@ -40,6 +47,10 @@ def close_soon(before_closing=lambda window: None) -> None:
             window.reject()
 
     QTimer.singleShot(50, close)
+    try:
+        yield
+    finally:
+        looking = False
 
 
 def photo() -> SimpleNamespace:
@@ -71,8 +82,8 @@ def test_a_closed_window_is_freed(window, qtbot, monkeypatch, name):
     monkeypatch.setattr(window.sightings_page, "selected", lambda: [])
     before = windows()
     for _ in range(2):  # each opening used to leave one more behind
-        close_soon()
-        OPENERS[name](window)
+        with closing():
+            OPENERS[name](window)
         qtbot.wait(100)  # Add a region's list arrives, if it's going to
     assert windows() == before
 
@@ -95,8 +106,8 @@ def test_add_a_region_closed_before_its_list_arrives(window, qtbot, monkeypatch,
     dropped, not given to a window that no longer exists (which would be an error)."""
     slow_list(monkeypatch, window.ctx, fails)
     before = windows()
-    close_soon()
-    window.settings_page._add_pack()
+    with closing():
+        window.settings_page._add_pack()
     qtbot.wait(800)  # the answer arrives
     assert windows() == before
 
@@ -118,7 +129,7 @@ def test_the_welcome_closed_before_its_list_arrives(window, qtbot, monkeypatch):
         welcome.elsewhere.setChecked(True)  # asks for the list
 
     before = windows()
-    close_soon(somewhere_else)
-    app._start_jobs(ctx, window.theme, window)
+    with closing(somewhere_else):
+        app._start_jobs(ctx, window.theme, window)
     qtbot.wait(800)
     assert windows() == before

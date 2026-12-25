@@ -292,6 +292,7 @@ def _start_jobs(ctx: AppContext, theme, window) -> None:
     if ctx.backup.is_due():
         window.backup_now("auto")
     window.slim_old_backups()
+    window.check_for_update()
 
 
 def _startup_failed(message: str, paths: DataPaths, offer_restore: bool = True) -> bool:

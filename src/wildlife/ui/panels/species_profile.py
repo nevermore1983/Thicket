@@ -162,7 +162,8 @@ class SpeciesProfile(PanelView):
                 ("Last seen", fmt_date(profile.last_seen, "medium"), ""),
             )
         ):
-            tiles.addWidget(StatTile(label, value, note), i // 2, i % 2)
+            dates = i >= 2  # the bottom two
+            tiles.addWidget(StatTile(label, value, note, small=dates), i // 2, i % 2)
         self._body.addLayout(tiles)
 
         self._body.addWidget(_section("When in the year do I see it?"))

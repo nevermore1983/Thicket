@@ -28,11 +28,13 @@ from PySide6.QtWidgets import (
 from wildlife import __version__
 from wildlife.config.settings import Theme
 from wildlife.context import AppContext
+from wildlife.domain.errors import OnlineServiceError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.names import language_name, name_languages
 from wildlife.feedback import form_url
 from wildlife.services.import_history import SOURCE_NAMES
 from wildlife.services.stats import uk_records_credit
+from wildlife.services.updates import whats_new_url
 from wildlife.ui.components.common import (
     Callout,
     Page,
@@ -44,6 +46,7 @@ from wildlife.ui.components.common import (
 from wildlife.ui.components.visuals import fmt_date, plural
 from wildlife.ui.regions import AddPackDialog, region_name
 from wildlife.ui.theme.manager import ThemeManager
+from wildlife.ui.workers import run_in_background
 
 
 def _or_list(codes) -> str:
@@ -205,12 +208,14 @@ class SettingsPage(QWidget):
                 "Online features",
                 [
                     _row(
-                        "Online background map",
-                        "Map tiles come from OpenFreeMap. Only the map areas you view are "
-                        "requested; your sightings never leave this PC. When off, a plain map "
-                        "of coasts, rivers and borders, built into Thicket, shows instead.",
+                        "Allow online features",
+                        "For the map's background, species packs, iNaturalist photos and new "
+                        "versions. Map tiles come from OpenFreeMap: only the areas you view are "
+                        "requested, and your sightings never leave this PC. When off, a plain "
+                        "map of coasts, rivers and borders, built into Thicket, shows instead.",
                         online,
                     ),
+                    self._updates_row(),
                 ],
             )
         )
@@ -333,6 +338,70 @@ class SettingsPage(QWidget):
         )
         page.finish()
         return page
+
+    def _updates_row(self) -> QFrame:
+        """Being told of new versions, and checking for one now (services/updates.py)."""
+        s = self.ctx.settings.current
+        tell = QCheckBox("Tell me")
+        tell.setAccessibleName("Tell me about new versions")
+        tell.setChecked(s.tell_of_updates)
+        tell.toggled.connect(lambda on: self.ctx.settings.update(tell_of_updates=on))
+        self._check_now = button("Check now", "secondary", None, None, self._check_for_update)
+        self._check_now.setAccessibleName("Check for a new version now")
+        both = _pair(tell, self._check_now)
+        both.setEnabled(s.allow_online)
+        row = _row(
+            "New versions",
+            "Checks GitHub at most once a day, and tells you on the dashboard. Nothing about "
+            "you or your sightings is sent."
+            if s.allow_online
+            else "To check for new versions, allow online features first.",
+            both,
+        )
+        self._update_status = QLabel()
+        self._update_status.setProperty("role", "muted")
+        self._update_status.setWordWrap(True)
+        self._whats_new = button("See what's new", "link", None, None, self._open_whats_new)
+        text = row.layout().itemAt(0).layout()
+        text.addWidget(self._update_status)
+        text.addWidget(self._whats_new, 0, Qt.AlignmentFlag.AlignLeft)
+        self.show_update_status()
+        return row
+
+    def show_update_status(self, problem: str = "") -> None:
+        """What the last check found, under "New versions"; or why it couldn't check."""
+        updates = self.ctx.updates
+        newer = updates.newer()
+        if problem:
+            text = f"Couldn't check. {problem}"
+        elif newer:
+            text = f"Thicket {newer} is available. You have {__version__}."
+        elif updates.checked_today():
+            text = f"Checked today: you have the latest version, {__version__}."
+        else:
+            text = ""
+        self._update_status.setText(text)
+        self._update_status.setVisible(bool(text))
+        self._whats_new.setVisible(bool(newer))
+
+    def _check_for_update(self) -> None:
+        def answered(problem: str = "") -> None:
+            self._check_now.setText("Check now")
+            self._check_now.setEnabled(True)
+            self.show_update_status(problem)
+
+        def failed(exc: BaseException) -> None:
+            known = isinstance(exc, OnlineServiceError)
+            answered(exc.user_message if known else "Details are in the log.")
+
+        self._check_now.setText("Checking…")
+        self._check_now.setEnabled(False)
+        run_in_background(
+            self.ctx.updates.check, on_done=lambda _: answered(), on_error=failed, owner=self
+        )
+
+    def _open_whats_new(self) -> None:
+        QDesktopServices.openUrl(QUrl(whats_new_url(self.ctx.updates.newer() or "")))
 
     def _backup_rows(self) -> list[QWidget]:
         ctx, theme = self.ctx, self.theme

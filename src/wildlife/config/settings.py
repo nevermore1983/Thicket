@@ -28,6 +28,7 @@ class Settings:
     show_grid_refs: bool = True
     recycle_bin_days: int = 30
     allow_online: bool = True
+    tell_of_updates: bool = False  # check for new versions; only if you ask for it
     backup_folder: str = ""  # empty = <data folder>\backups (same drive: choose another!)
     auto_backup: bool = True
 
