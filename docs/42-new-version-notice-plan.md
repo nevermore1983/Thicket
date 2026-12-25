@@ -4,7 +4,7 @@
 
 **Your choices (25 Dec):** offered in Settings and in the welcome window (unticked), and checked at most once a day.
 
-**Step 1 done (25 Dec):** results in section 8.
+**Step 1 done (25 Dec):** results in section 8. **Step 2 done (25 Dec):** results in section 9.
 
 At the moment, the only way to find out about a new version is to visit the website. This adds:
 
@@ -112,3 +112,18 @@ The first notice anyone can get is for the version *after* 1.21.0, as older vers
 **Checks:** 1,183 tests pass, 35 of them new. I broke the code in 15 ways, and the tests caught 13 at first. The two misses were tests I hadn't written: the notice going when online features are turned off, and the check when Thicket starts. All 15 are caught now.
 
 **A fault in an older test, fixed:** a photo viewer test failed in one run. The cause was another test, which closes a window or menu shortly after it opens. If a menu closed by itself first, which happens on a busy PC, the test's timer stayed behind and closed a later test's window. 1.20.1's code does the same, so this didn't come from the new work. Thicket itself was never affected, but it could have stopped a release on GitHub.
+
+## 9. Step 2: the website's words (25 Dec)
+
+- **Privacy page:** a fourth row for new versions, "no update checks" removed, and a line saying that Thicket gives its name and version when it goes online. It also mentions GitHub's public download counts.
+- **The map is different.** Its background is fetched by the browser engine inside Thicket, which doesn't mention Thicket. It gives its own name and version, and says it's on Windows. The page now says that too.
+- **Help page:** a new section, "Hearing about new versions".
+- **The specification** now lists the check.
+
+These go live with 1.21.0, not before.
+
+## 10. Step 3: 1.21.0 prepared (25 Dec)
+
+- The changelog and the version number. The privacy and help pages go live with it.
+- All 1,183 tests pass, and the packaged app passes its self-test.
+- Still to come, on GitHub before it publishes: all the tests again, and the install, upgrade and uninstall checks.

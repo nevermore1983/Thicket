@@ -192,7 +192,7 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 | Keyboard shortcuts + shortcuts sheet (`?`) | Must | 12 |
 | "Try with sample data" (separate demo library) | Could | 13 |
 | Installer (per-user, no admin rights) | Must | 14 |
-| In-app update check | Later | — |
+| In-app update check: a notice only, off by default (docs/42) | Could | 1.21.0 |
 
 ---
 
@@ -509,7 +509,7 @@ A list on the left (name, sightings, species, last visit) and a map on the right
 | Photos | Library location; thumbnail cache size + "Rebuild"; strip GPS from exported photos (On) |
 | Backup | Backup folder (none → warning until set); automatic (Daily + on exit); keep (7 daily / 4 weekly / 12 monthly); Back up now; Restore…; last result |
 | Data | Data folder location (with OneDrive warning); health check; recycle bin (keep 30 days, Empty now); import; export; species catalogue update |
-| Online features | Master switch "Allow online features" (On); individually: online map, weather lookup |
+| Online features | Master switch "Allow online features" (On); new versions: Tell me (Off), Check now; weather lookup (later) |
 | About | Version, licences and attributions, open log folder |
 
 ### 8.13 First run

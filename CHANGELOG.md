@@ -2,6 +2,20 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.21.0
+
+**Thicket can tell you when there's a new version.** Until now, the only way to find out was to visit the website. It's off until you turn it on: tick **Tell me** in **Settings › Online features**.
+
+- **A row on the dashboard,** at the top of **Needs attention**, says when a newer version is out. Click it to see what's new. There are no pop-ups.
+- **Check now,** in Settings, checks once without turning anything on.
+- **Thicket never downloads or installs a new version by itself.** You upgrade when you choose to, as before.
+- **Private:** it reads a small file on GitHub, at most once a day, and sends nothing about you or your sightings. The [privacy page](https://nevermore1983.github.io/Thicket/privacy.html#online) says exactly what each online service is told.
+
+Also:
+
+- **"Allow online features" has its own row in Settings.** It was beside the map, but it has always covered everything Thicket does online.
+- **The species panel's right-hand margin is back.** Two long dates side by side, under First seen and Last seen, could hide it.
+
 ## 1.20.1
 
 **The dashboard fits small windows.** With the side panel open, you often had to scroll the dashboard sideways to see all of it: in windows under about 1,500 pixels wide, or a little more in a big library. Now it rearranges itself to fit.
