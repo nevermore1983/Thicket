@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from helpers import TODAY, taxon_id
+from helpers import TODAY, taxon_id, time_limit
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import PlaceDraft, SightingDraft
 from wildlife.services.statistics import Period
@@ -220,6 +220,6 @@ def test_big_lists_fill_quickly(qtbot):
         for r in range(1500):
             for c in range(5):
                 table.setItem(r, c, QTableWidgetItem(f"species {1500 - r:04d} / {c}"))
-    assert _time.perf_counter() - started < 5
+    assert _time.perf_counter() - started < time_limit(5)
     assert table.item(0, 0).text().startswith("species 0001")  # still sorted A to Z
     assert table.horizontalHeader().sectionResizeMode(1) == QHeaderView.ResizeMode.ResizeToContents

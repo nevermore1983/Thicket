@@ -127,3 +127,10 @@ These go live with 1.21.0, not before.
 - The changelog and the version number. The privacy and help pages go live with it.
 - All 1,183 tests pass, and the packaged app passes its self-test.
 - Still to come, on GitHub before it publishes: all the tests again, and the install, upgrade and uninstall checks.
+
+## 11. The first release run failed (25 Dec)
+
+v1.21.0's first run on GitHub stopped at one test, so nothing was published. Installing the UK species list took 32.8 seconds, and the test allows 30.
+
+- **Thicket hasn't got slower.** That code is the same as in 1.20.1, and it takes 12 seconds on the PC it's developed on. GitHub's machine was slow: all the tests took 644 seconds, against 317 to 563 for the eight releases before.
+- **The three timed tests now allow four times as long on GitHub,** and are as strict as before everywhere else.

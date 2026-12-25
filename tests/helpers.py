@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date
 
 from wildlife.context import AppContext
 
 TODAY = date(2026, 10, 11)
+
+
+def time_limit(seconds: float) -> float:
+    """The most a timed step may take: as given on your PC, four times that on GitHub, whose
+    shared machines are sometimes half as fast (that stopped 1.21.0's first release run)."""
+    return seconds * 4 if os.environ.get("CI") else seconds
+
 
 # A miniature catalogue in the same format as the bundled UKSI file.
 _L_BIRD = ["Animalia", "Chordata", "Aves", "Passeriformes"]

@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from helpers import MINI_CATALOGUE, taxon_id
+from helpers import MINI_CATALOGUE, taxon_id, time_limit
 from wildlife.data.repositories import taxa as taxa_repo
 from wildlife.domain.models import SightingDraft
 
@@ -73,7 +73,7 @@ def test_full_bundled_catalogue_installs_quickly(db):
     catalogue = SpeciesCatalogue(db, EventHub())
     started = time.perf_counter()
     count = catalogue.install()
-    assert count > 60_000 and time.perf_counter() - started < 30
+    assert count > 60_000 and time.perf_counter() - started < time_limit(30)
     assert not catalogue.needs_install()
     top = [m.taxon.display_name for m in catalogue.search("finch", 4)]
     assert {"Goldfinch", "Chaffinch"} <= set(top)

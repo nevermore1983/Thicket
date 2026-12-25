@@ -7,7 +7,7 @@ from datetime import date
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
-from helpers import TODAY, jpeg_with_gps, taxon_id
+from helpers import TODAY, jpeg_with_gps, taxon_id, time_limit
 from wildlife.config.paths import DataPaths
 from wildlife.context import AppContext
 from wildlife.data.restore import apply_pending_restore
@@ -39,7 +39,8 @@ def test_s1_quick_add_with_the_keyboard(window, qtbot):
     editor.count.selectAll()
     qtbot.keyClicks(editor.count, "3")
     qtbot.keyClick(editor.count, Qt.Key.Key_Return)
-    assert time.perf_counter() - started < 10  # the app's share of the 10 seconds
+    # the app's share of the 10 seconds
+    assert time.perf_counter() - started < time_limit(10)
     saved = ctx.sightings.page(
         SightingFilter(taxon_ids=frozenset({taxon_id(ctx, "Carduelis carduelis")}))
     )
