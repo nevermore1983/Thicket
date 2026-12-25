@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Callable
+from datetime import date
 
 import shiboken6
 from PySide6.QtCore import Qt, Signal
@@ -12,8 +13,11 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from wildlife.context import AppContext
 from wildlife.domain.counting import format_count
-from wildlife.domain.models import Sighting
-from wildlife.ui.components.visuals import relative_day, rounded, swatch
+from wildlife.domain.dates import fmt_date
+from wildlife.domain.models import Photo, Sighting
+from wildlife.services.calendar import PastDay
+from wildlife.ui.components.common import ElidedLabel
+from wildlife.ui.components.visuals import plural, relative_day, rounded, swatch
 from wildlife.ui.theme.icons import pixmap
 from wildlife.ui.theme.manager import ThemeManager
 from wildlife.ui.workers import run_in_background
@@ -56,6 +60,7 @@ class RowButton(QFrame):
         side: str = "",
         on_click: Callable[[], None] | None = None,
         rich: bool = False,
+        elide: bool = False,
     ) -> None:
         super().__init__()
         self.setObjectName("RowButton")
@@ -75,7 +80,7 @@ class RowButton(QFrame):
         t.setObjectName("RowTitle")
         if rich:
             t.setTextFormat(Qt.TextFormat.RichText)
-        m = QLabel(meta)
+        m = ElidedLabel(meta) if elide else QLabel(meta)
         m.setObjectName("RowMeta")
         for w in (t, m):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -109,31 +114,34 @@ class RowButton(QFrame):
         super().keyPressEvent(event)
 
 
-def _picture(ctx: AppContext, theme: ThemeManager, s: Sighting, size: int = 44) -> QPixmap:
-    """The sighting's first photo as a rounded thumbnail if it's been made already, else
-    its category swatch (see _fetch_picture for the rest)."""
-    if s.cover_photo:
-        photos = ctx.photos.for_sighting(s.id)
-        thumb = ctx.photos.cached_thumbnail(photos[0], 256) if photos else None
-        if thumb:
-            return rounded(QPixmap(str(thumb)), size, 9)
-    return swatch(ctx.catalogue.category(s.category_id), theme.tokens, size)
+def _cover(ctx: AppContext, s: Sighting) -> Photo | None:
+    """The sighting's first photo."""
+    photos = ctx.photos.for_sighting(s.id) if s.cover_photo else None
+    return photos[0] if photos else None
 
 
-def _fetch_picture(ctx: AppContext, row: RowButton, s: Sighting, size: int) -> None:
+def _picture(
+    ctx: AppContext, theme: ThemeManager, photo: Photo | None, category_id: int, size: int
+) -> QPixmap:
+    """The photo as a rounded thumbnail if it's been made already, else the category's
+    swatch (see _fetch_picture for the rest)."""
+    thumb = ctx.photos.cached_thumbnail(photo, 256) if photo else None
+    if thumb:
+        return rounded(QPixmap(str(thumb)), size, 9)
+    return swatch(ctx.catalogue.category(category_id), theme.tokens, size)
+
+
+def _fetch_picture(ctx: AppContext, row: RowButton, photo: Photo | None, size: int) -> None:
     """A thumbnail not made yet is made in the background and swapped in when ready,
     so a list of many photographed sightings appears straight away."""
-    if not s.cover_photo:
-        return
-    photos = ctx.photos.for_sighting(s.id)
-    if not photos or ctx.photos.cached_thumbnail(photos[0], 256):
+    if photo is None or ctx.photos.cached_thumbnail(photo, 256):
         return
 
     def ready(path) -> None:
         if path and shiboken6.isValid(row) and row.picture is not None:
             row.picture.setPixmap(rounded(QPixmap(str(path)), size, 9))
 
-    run_in_background(lambda: ctx.photos.thumbnail(photos[0], 256), ready, lambda _e: None)
+    run_in_background(lambda: ctx.photos.thumbnail(photo, 256), ready, lambda _e: None)
 
 
 def _count_suffix(s: Sighting) -> str:
@@ -151,14 +159,15 @@ def sighting_row(ctx: AppContext, theme: ThemeManager, s: Sighting, on_click) ->
     side = relative_day(s.observed_date, ctx.sightings._today()) + (
         f"\n{s.observed_time}" if s.observed_time else ""
     )
+    photo = _cover(ctx, s)
     row = RowButton(
-        _picture(ctx, theme, s),
+        _picture(ctx, theme, photo, s.category_id, 44),
         f"{s.display_name}{_count_suffix(s)}",
         f"{_where(s)} · {category.name}",
         side,
         lambda: on_click(s.id),
     )
-    _fetch_picture(ctx, row, s, 44)
+    _fetch_picture(ctx, row, photo, 44)
     return row
 
 
@@ -175,15 +184,62 @@ def day_row(
             f'&nbsp;&nbsp;<span style="color:{theme.tokens.accent}; font-weight:600;">'
             f"{FIRST_BADGES[mark]}</span>"
         )
+    photo = _cover(ctx, s)
     row = RowButton(
-        _picture(ctx, theme, s, 40),
+        _picture(ctx, theme, photo, s.category_id, 40),
         title,
         f"{s.evidence.label} · {_where(s)}",
         s.observed_time or "–",
         lambda: on_click(s.id),
         rich=True,
     )
-    _fetch_picture(ctx, row, s, 40)
+    _fetch_picture(ctx, row, photo, 40)
+    return row
+
+
+PAST_DAY_NAMES = 3  # species named in a row of the "On this day" card
+
+
+def past_day_text(past: PastDay, today: date) -> tuple[str, str]:
+    """("2025 · 1 year ago", "12 sightings, 8 species: Kingfisher ★, Robin, Wren and 5
+    more · Minsmere"). A day that isn't today's date has its own date in the title."""
+    s = past.summary
+    same_date = (s.day.month, s.day.day) == (today.month, today.day)
+    title = str(s.day.year) if same_date else fmt_date(s.day, "medium")
+    names = [
+        f"{name} ★" if i < s.lifers else name for i, name in enumerate(s.names[:PAST_DAY_NAMES])
+    ]
+    more = s.species - len(names)
+    listed = ", ".join(names)
+    if more:
+        listed += f" and {more:,} more"
+    elif len(names) > 1:
+        listed = ", ".join(names[:-1]) + f" and {names[-1]}"
+    seen = plural(s.sightings, "sighting")
+    if s.species > 1:
+        seen += f", {s.species:,} species"
+    where = ""
+    if past.place:
+        others = past.places - 1
+        where = f" · {past.place}" + (f" and {plural(others, 'other place')}" if others else "")
+    return f"{title} · {plural(past.years_ago, 'year')} ago", f"{seen}: {listed}{where}"
+
+
+def past_day_row(
+    ctx: AppContext, theme: ThemeManager, past: PastDay, today: date, on_click
+) -> RowButton:
+    """An earlier year's row on the "On this day" card."""
+    photo = ctx.photos.get(past.photo_id) if past.photo_id is not None else None
+    title, meta = past_day_text(past, today)
+    row = RowButton(
+        _picture(ctx, theme, photo, past.summary.category_ids[0], 44),
+        title,
+        meta,
+        "›",
+        lambda: on_click(past.summary.day),
+        elide=True,
+    )
+    _fetch_picture(ctx, row, photo, 44)
     return row
 
 

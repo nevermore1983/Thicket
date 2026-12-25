@@ -33,6 +33,7 @@ from wildlife.domain.regions import region
 from wildlife.services.map import SQUARE_SIZES, Bounds
 from wildlife.ui.components.common import Callout, EmptyState, Segmented, button, freed_after
 from wildlife.ui.components.filter_bar import FilterBar
+from wildlife.ui.components.flow_layout import FlowLayout
 from wildlife.ui.components.visuals import category_colours, plural
 from wildlife.ui.theme import icons
 from wildlife.ui.theme.manager import ThemeManager
@@ -146,19 +147,18 @@ class MapPage(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 22, 28, 16)
         v.setSpacing(10)
-        top = QHBoxLayout()
-        top.setSpacing(8)
+        top = FlowLayout(spacing=8)  # the buttons wrap onto another line in a narrow page
         title = QLabel("Map")
         title.setObjectName("PageTitle")
+        title.setContentsMargins(0, 0, 8, 0)
         top.addWidget(title)
-        top.addSpacing(8)
         self.modes = Segmented(MODES, self.mode if self.mode in dict(MODES) else "pins")
         self.modes.changed.connect(self.set_mode)
         top.addWidget(self.modes)
         self._region: str | None = None  # the region the map last followed
         self.weight_box = QComboBox()
         self.weight_box.addItem("Weight: sightings", "sightings")
-        self.weight_box.addItem("Weight: individuals counted", "animals")
+        self.weight_box.addItem("Weight: individuals", "animals")
         self.weight_box.setCurrentIndex(max(0, self.weight_box.findData(self.weight)))
         self.weight_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.weight_box.setToolTip(
@@ -166,12 +166,11 @@ class MapPage(QWidget):
         )
         self.weight_box.currentIndexChanged.connect(self._weight_changed)
         top.addWidget(self.weight_box)
-        top.addStretch(1)
         self.places_box = QCheckBox("Places")
         self.places_box.setToolTip("Show your saved places and their radius")
         self.places_box.setChecked(self.show_places)
         self.places_box.toggled.connect(self._places_toggled)
-        top.addWidget(self.places_box)
+        top.add_right(self.places_box)
         self.basemap_box = QComboBox()
         for key, label in BASEMAPS:
             self.basemap_box.addItem(label, key)
@@ -179,10 +178,10 @@ class MapPage(QWidget):
         self.basemap_box.setToolTip("Background map")
         self.basemap_box.setAccessibleName("Background map")
         self.basemap_box.currentIndexChanged.connect(self._basemap_changed)
-        top.addWidget(self.basemap_box)
+        top.add_right(self.basemap_box)
         self.fit_button = button("Fit all", "secondary", None, theme, self.fit)
         self.fit_button.setToolTip("Zoom to show every sighting on the map")
-        top.addWidget(self.fit_button)
+        top.add_right(self.fit_button)
         v.addLayout(top)
 
         row = QHBoxLayout()

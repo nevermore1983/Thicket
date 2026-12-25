@@ -8,6 +8,7 @@ from datetime import date
 
 from wildlife.data.db import Database
 from wildlife.data.repositories import calendar as repo
+from wildlife.domain import on_this_day as dates
 from wildlife.domain.filters import SightingFilter
 from wildlife.services.settings import SettingsService
 
@@ -43,6 +44,23 @@ class Firsts:
         if sighting_id in self.year_firsts:
             return "year"
         return None
+
+
+@dataclass(frozen=True, slots=True)
+class PastDay:
+    """One earlier year's row on the "On this day" card."""
+
+    summary: DaySummary
+    years_ago: int
+    place: str | None  # where most of the day's sightings were
+    places: int  # how many different places
+    photo_id: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class OnThisDay:
+    days: tuple[PastDay, ...]  # newest first; empty when there's nothing to show
+    nearby: bool  # nothing on the exact date, so these are the closest days
 
 
 def summarise(rows: list[repo.CalendarRow]) -> dict[date, DaySummary]:
@@ -108,3 +126,26 @@ class CalendarService:
     def firsts(self, flt: SightingFilter, start: date, end: date) -> Firsts:
         """Which sightings in the range are lifers / first of the year (for the day lists)."""
         return _firsts(self._rows(flt, start, end))
+
+    def on_this_day(self, today: date) -> OnThisDay:
+        """What you saw on today's date in earlier years. If that's nothing at all, the
+        closest day to it in each year, up to 3 days away (docs/40)."""
+        with self._db.connection() as conn:
+            first = repo.first_date(conn)
+            if first is None:
+                return OnThisDay((), False)
+            ago = dates.exact_days(today, first)
+            found = repo.recorded_days(conn, ago)
+            nearby = not found
+            if nearby:
+                ago = dates.nearby_days(today, first)
+                found = dates.closest(today, repo.recorded_days(conn, ago), ago)
+            rows = repo.rows_on(conn, found, self._settings.current.count_probable_ids)
+            summaries = summarise(rows)
+            days = []
+            for day in sorted(summaries, reverse=True):
+                extra = repo.day_extra(conn, day)
+                days.append(
+                    PastDay(summaries[day], ago[day], extra.place, extra.places, extra.photo_id)
+                )
+        return OnThisDay(tuple(days), nearby and bool(days))

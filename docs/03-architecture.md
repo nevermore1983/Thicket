@@ -92,6 +92,7 @@ src/wildlife/
 │  ├─ geo.py                lat/lon ↔ OS grid ref, coordinate parsing, distances, uncertainty
 │  ├─ counting.py           "c. 200" / "50+" parsing
 │  ├─ look_for.py           species to look for: the groups, and what counts as seen
+│  ├─ on_this_day.py        which days count as "on this day" in earlier years
 │  └─ errors.py             WildlifeError → ValidationError, NotFoundError, ImportFileError, BackupError…
 │
 ├─ data/

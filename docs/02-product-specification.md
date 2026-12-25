@@ -392,6 +392,7 @@ Every screen lists: purpose · contents · main actions · empty state · keyboa
 | Block | Content |
 |---|---|
 | Headline tiles | Total sightings · Life list species · Species this year (vs same date last year) · Sightings this month |
+| On this day | What you saw on today's date in earlier years, a row for each year; the closest days within 3 if there's nothing. Click to open the day in the calendar. Hidden when there's nothing (docs/40) |
 | Recent sightings | Last 10, with photo thumbnail, species, place and date. Click to open. |
 | New this year | Latest firsts of year and lifers |
 | Top species this year | Top 5 by number of sightings |

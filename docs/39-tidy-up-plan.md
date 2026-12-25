@@ -8,7 +8,7 @@
 
 **Step 2 done (24 Dec):** the pack builder (sections 7 to 9).
 
-**Step 3 prepared (24 Dec):** 1.19.2 (sections 9 and 10).
+**Step 3 done (24 Dec):** released as 1.19.2 (sections 9 and 10).
 
 Three small problems turned up while building the last few features:
 

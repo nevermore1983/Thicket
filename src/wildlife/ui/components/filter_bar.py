@@ -10,16 +10,17 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QHBoxLayout,
     QInputDialog,
     QMenu,
     QPushButton,
+    QSizePolicy,
     QWidget,
 )
 
 from wildlife.context import AppContext
 from wildlife.domain.filters import SightingFilter
 from wildlife.ui.components.common import clear_layout, freed_after
+from wildlife.ui.components.flow_layout import FlowLayout
 from wildlife.ui.components.visuals import MONTHS_LONG, fmt_date, swatch
 from wildlife.ui.theme.icons import icon
 from wildlife.ui.theme.manager import ThemeManager
@@ -39,9 +40,10 @@ class FilterBar(QWidget):
         self.ctx, self.theme = ctx, theme
         self.show_place, self.show_date = show_place, show_date
         self.filter = SightingFilter()
-        self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(8)
+        self._layout = FlowLayout(self, 8)  # chips wrap onto another line in a narrow page
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
         self._rebuild()
         theme.changed.connect(self._rebuild)
 
@@ -177,7 +179,6 @@ class FilterBar(QWidget):
             clear.setProperty("variant", "link")
             clear.clicked.connect(lambda: self.set_filter(SightingFilter()))
             self._layout.addWidget(clear)
-        self._layout.addStretch(1)
 
     def _saved_menu(self, anchor: QPushButton) -> None:
         menu = QMenu(self)

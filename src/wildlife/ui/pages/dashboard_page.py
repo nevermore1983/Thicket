@@ -12,9 +12,17 @@ from wildlife.domain.filters import SightingFilter
 from wildlife.ui.components.activity import ActivityStrip
 from wildlife.ui.components.charts import Bar, BarChart
 from wildlife.ui.components.common import EmptyState, Page, button
-from wildlife.ui.components.rows import RowButton, StatTile, attention_row, sighting_row
+from wildlife.ui.components.rows import (
+    RowButton,
+    StatTile,
+    attention_row,
+    past_day_row,
+    sighting_row,
+)
 from wildlife.ui.components.visuals import MONTHS_LONG, fmt_date, plural, swatch
 from wildlife.ui.theme.manager import ThemeManager
+
+PAST_DAYS = 5  # rows on the "On this day" card before "Show all"
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -46,6 +54,7 @@ class DashboardPage(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._page: QWidget | None = None
+        self._all_past_days_for: date | None = None  # the day "Show all" was clicked
         self.refresh()
 
     def refresh(self) -> None:
@@ -158,6 +167,10 @@ class DashboardPage(QWidget):
         act.addWidget(strip)
         page.add(activity)
 
+        past = self._on_this_day(today)
+        if past is not None:
+            page.add(past)
+
         grid = QGridLayout()
         grid.setSpacing(12)
         recent_card, rv = _card("Recent sightings")
@@ -252,6 +265,46 @@ class DashboardPage(QWidget):
         page.add(holder2)
         page.finish()
         return page
+
+    def _on_this_day(self, today: date) -> QWidget | None:
+        """What you saw on today's date in earlier years, or None if there's nothing."""
+        found = self.ctx.calendar.on_this_day(today)
+        if not found.days:
+            return None
+        card, v = _card("Around this day" if found.nearby else "On this day")
+        card.setAccessibleName("On this day")
+        if found.nearby:
+            note = QLabel(
+                f"Nothing on {today.day} {MONTHS_LONG[today.month - 1]} in earlier years, "
+                "so here are the closest days."
+            )
+            note.setProperty("role", "muted")
+            note.setWordWrap(True)
+            v.addWidget(note)
+            v.addSpacing(4)
+
+        def add(days) -> list[QWidget]:
+            rows = [past_day_row(self.ctx, self.theme, d, today, self.open_day.emit) for d in days]
+            for row in rows:
+                v.addWidget(row)
+            return rows
+
+        rest = found.days[PAST_DAYS:]
+        add(found.days[:PAST_DAYS])
+        if rest and self._all_past_days_for == today:
+            add(rest)
+        elif rest:
+
+            def show_all() -> None:
+                # added below, rather than redrawing the page, which would scroll to the top
+                self._all_past_days_for = today
+                more.hide()
+                more.deleteLater()
+                add(rest)[0].setFocus()
+
+            more = button(f"Show all {len(found.days)} years", "link", None, None, show_all)
+            v.addWidget(more, 0, Qt.AlignmentFlag.AlignLeft)
+        return card
 
     def _backup_row(self) -> QWidget:
         last = self.ctx.backup.last_result()

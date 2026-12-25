@@ -1,7 +1,7 @@
 """A layout that places widgets left to right and wraps onto new lines (like words).
 
-Adapted from Qt's "Flow Layout" example. Used for chips, so they never push a
-narrow panel wider than it is.
+Adapted from Qt's "Flow Layout" example. Used for chips and rows of buttons, so they
+never push a narrow panel wider than it is, or get squeezed until they can't be read.
 """
 
 from __future__ import annotations
@@ -15,10 +15,18 @@ class FlowLayout(QLayout):
         super().__init__(parent)
         self._items: list[QLayoutItem] = []
         self._spacing = spacing
+        self._right_from: int | None = None
         self.setContentsMargins(QMargins(0, 0, 0, 0))
 
     def addItem(self, item: QLayoutItem) -> None:
         self._items.append(item)
+
+    def add_right(self, widget: QWidget) -> None:
+        """Add a widget that sits at the right-hand edge, as long as everything fits on one
+        line. (On two lines or more it follows the others.)"""
+        if self._right_from is None:
+            self._right_from = len(self._items)
+        self.addWidget(widget)
 
     def count(self) -> int:
         return len(self._items)
@@ -55,18 +63,35 @@ class FlowLayout(QLayout):
     def _arrange(self, rect: QRect, apply: bool) -> int:
         m = self.contentsMargins()
         area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
-        x, y, line_height = area.x(), area.y(), 0
-        for item in self._items:
-            hint = item.sizeHint()
-            if x + hint.width() > area.right() + 1 and line_height > 0:
-                x = area.x()
-                y += line_height + self._spacing
-                line_height = 0
-            if apply:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x += hint.width() + self._spacing
-            line_height = max(line_height, hint.height())
-        return y + line_height - rect.y() + m.bottom()
+        lines: list[list[tuple[bool, QLayoutItem, QSize]]] = []
+        x = 0
+        for index, item in enumerate(self._items):
+            if item.isEmpty():
+                continue  # a hidden widget takes no room
+            size = item.sizeHint()
+            size.setWidth(min(size.width(), max(area.width(), 0)))
+            if not lines or x + size.width() > area.width():
+                lines.append([])
+                x = 0
+            right = self._right_from is not None and index >= self._right_from
+            lines[-1].append((right, item, size))
+            x += size.width() + self._spacing
+        spare = area.width() - (x - self._spacing) if len(lines) == 1 else 0
+        if not lines:
+            return m.top() + m.bottom()
+        y = area.y()
+        for line in lines:
+            height = max(size.height() for _, _, size in line)
+            x = area.x()
+            for right, item, size in line:
+                if right:  # the first one moves over to the right, and the rest follow it
+                    x, spare = x + spare, 0
+                if apply:
+                    middle = (height - size.height()) // 2
+                    item.setGeometry(QRect(QPoint(x, y + middle), size))
+                x += size.width() + self._spacing
+            y += height + self._spacing
+        return y - self._spacing - rect.y() + m.bottom()
 
 
 def flow_box(spacing: int = 6) -> tuple[QWidget, FlowLayout]:
