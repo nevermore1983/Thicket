@@ -2,6 +2,17 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.20.1
+
+**The dashboard fits small windows.** With the side panel open, you often had to scroll the dashboard sideways to see all of it: in windows under about 1,500 pixels wide, or a little more in a big library. Now it rearranges itself to fit.
+
+- **When space is short,** the four totals go two by two, and the cards below go into one column, with **Needs attention** first.
+- **"Your 2026 so far" always shows the whole year.** Its squares get smaller when they need to, and you can still click each one.
+- **Long names end in "…"** when they don't fit. Point at one to see all of it.
+- **Statistics and Settings** no longer scroll sideways either. While the side panel is open, the sidebar now shrinks to icons in windows under 1,190 pixels wide. It was about 1,100.
+
+In wide windows, the dashboard's two columns of cards may be slightly wider or narrower than before. Nothing else changes there.
+
 ## 1.20.0
 
 **On this day.** The dashboard now shows what you saw on today's date in earlier years, with a row for each year: how many sightings, which species, and where. Click a row to open that day in the calendar.

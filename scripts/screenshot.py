@@ -12,6 +12,7 @@ import argparse
 import sys
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, Qt, QTimer
@@ -25,6 +26,9 @@ def main() -> int:
     parser.add_argument("--size", default="1280x820")
     parser.add_argument("--out", type=Path, default=Path("local_data/shots"))
     parser.add_argument("--data-dir", type=Path)
+    parser.add_argument(
+        "--today", type=date.fromisoformat, help="pretend it's this day (demo sightings end one)"
+    )
     args = parser.parse_args()
 
     from wildlife.config.paths import DataPaths
@@ -45,6 +49,8 @@ def main() -> int:
     from wildlife.ui.theme.manager import ThemeManager
 
     ctx = AppContext.open(paths)
+    if args.today:
+        ctx.set_today(args.today)
     theme = ThemeManager(app)
     theme.apply()  # as the real app does, before any window exists
     window = MainWindow(ctx, theme)

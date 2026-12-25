@@ -4,7 +4,7 @@
 
 **Your choices (25 Dec):** "Needs attention" first when the cards are in one column, and the sidebar shrinks under 1,190 px.
 
-**Step 1 done (25 Dec):** results in section 6.
+**Step 1 done (25 Dec):** results in section 6. **Step 2 done (25 Dec):** results in section 7.
 
 Two things:
 
@@ -80,3 +80,19 @@ The home page's dashboard pictures (light and dark) date from October, and so do
 **Checks:** 1,148 tests pass, 7 of them new. I broke the code in 10 ways, and the tests caught 8 at first. Both misses were weak tests: one library had no long species name, and one test looked before the page had finished rearranging. All 10 are caught now.
 
 **Noticed, not changed:** in the species panel, long dates in large type ("26 Sep 2026") make it up to 18 px too wide, which hides its right-hand margin. Nothing that can be read is lost.
+
+## 7. Step 2: the website's pictures (25 Dec)
+
+- **Retaken:** the dashboard (light and dark) and the picture shown when someone shares a link. All use made-up sightings and the same day as before, Sunday 18 October 2026.
+- **Add sighting retaken too:** its list now ends with "Add “gold” as your own species…", which the old picture didn't show.
+- **`scripts/screenshot.py --today 2026-10-18`** is a new option that pretends it's that day. Without it, the demo's year would stop in October while the date said December.
+- **The descriptions** of the dashboard picture, for people who can't see it, now mention "on this day" instead of recent sightings. There were six, on five pages.
+- **Left as they were:** the calendar and statistics pictures look the same as today's app. The species, map and iNaturalist ones differ only in a tick box or the width of a menu.
+
+**Checks:** all 477 unit tests pass, including the website's. I looked at the home page in light and the features page in dark.
+
+## 8. Step 3: 1.20.1 prepared (25 Dec)
+
+- The changelog and the version number. The website's new pictures go live with it.
+- All 1,148 tests pass, and the packaged app passes its self-test.
+- Still to come, on GitHub before it publishes: all the tests again, and the install, upgrade and uninstall checks.
