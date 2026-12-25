@@ -77,10 +77,10 @@ def test_the_side_panel_fits_at_every_width(window, qtbot, outing):
     window.open_species(taxon_id(window.ctx, "Erithacus rubecula"))
     button = window._nav_buttons["map"]
     assert button.text() == "Map"  # 1,360 px: room for all
-    for width in range(1200, 1023, -4):
+    for width in range(1220, 1023, -4):
         window.resize(width, 640)
         assert window.width() == width
-        assert button.text() == ("Map" if width >= 1108 else ""), width
+        assert button.text() == ("Map" if width >= 1190 else ""), width
         qtbot.waitUntil(lambda: panel_fits(window), timeout=1000)
     window.resize(1360, 860)
     assert button.text() == "Map"

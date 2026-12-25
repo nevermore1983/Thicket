@@ -82,7 +82,7 @@ NAV = (
 )
 SETTINGS = NavEntry("settings", "Settings", "settings")
 SIDEBAR, SIDEBAR_ICONS = 228, 60  # its width, and when shrunk to icons
-PAGE_NEEDS = 440  # beside the side panel; with less, the panel is pushed off the edge
+PAGE_NEEDS = 522  # beside the side panel; with less, some pages scroll sideways (docs/41)
 REFRESH_ON = {  # which data changes each page cares about
     "dashboard": {"sightings", "places", "photos", "backup", "settings", "taxa"},
     "sightings": {"sightings", "outings", "places", "taxa", "settings"},
@@ -567,7 +567,7 @@ class MainWindow(PanelActions, QMainWindow):
 
     def _fit_sidebar(self) -> None:
         """Shrink the sidebar to icons while the side panel is open and the window is too
-        narrow for all three (docs/39, section 3)."""
+        narrow for all three (docs/39, section 3, and docs/41)."""
         rail = not self.panel.isHidden() and self.width() < SIDEBAR + PAGE_NEEDS + PANEL_WIDTH
         self._sidebar.setFixedWidth(SIDEBAR_ICONS if rail else SIDEBAR)
         self._brand_name.setVisible(not rail)

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from itertools import pairwise
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QVBoxLayout, QWidget
 
 from wildlife.context import AppContext
 from wildlife.domain.filters import SightingFilter
@@ -23,6 +24,13 @@ from wildlife.ui.components.visuals import MONTHS_LONG, fmt_date, plural, swatch
 from wildlife.ui.theme.manager import ThemeManager
 
 PAST_DAYS = 5  # rows on the "On this day" card before "Show all"
+MARGINS = 2 * 28 + 14  # px beside the cards: the page's margins and its scroll bar
+TWO_COLUMNS = 700  # px the cards need side by side; with less they go in one column
+SIDE_CARD = 300, 400  # px: the least the right-hand column gets, and when there's more room
+
+
+def _takes_tab(widget: QWidget) -> bool:
+    return bool(widget.focusPolicy() & Qt.FocusPolicy.TabFocus)
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -55,15 +63,64 @@ class DashboardPage(QWidget):
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._page: QWidget | None = None
         self._all_past_days_for: date | None = None  # the day "Show all" was clicked
+        self._tiles: QGridLayout | None = None  # the totals and the cards, which
+        self._cards: QGridLayout | None = None  # _arrange() places to fit the page
+        self._arranged: tuple[bool, bool] | None = None
         self.refresh()
 
     def refresh(self) -> None:
         if self._page is not None:
             self._layout.removeWidget(self._page)
             self._page.deleteLater()
+        self._tiles = self._cards = self._arranged = None
         numbers = self.ctx.stats.dashboard()
         self._page = self._welcome() if numbers.total_sightings == 0 else self._full(numbers)
         self._layout.addWidget(self._page)
+        self._arrange()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._arrange()
+
+    def _arrange(self) -> None:
+        """Place the totals and the cards to fit: four totals in a row, or two by two; the
+        cards in two columns, or one (docs/41). Only moves them, so the page keeps its
+        place and the keyboard focus."""
+        if self._tiles is None or self._cards is None:
+            return
+        room = self.width() - MARGINS
+        spacing = self._tiles.horizontalSpacing()
+        margins = self._tiles.contentsMargins()
+        needed = sum(tile.minimumSizeHint().width() + spacing for tile in self._tile_list)
+        in_a_row = room >= needed - spacing + margins.left() + margins.right()
+        side_by_side = room >= TWO_COLUMNS
+        side = max(SIDE_CARD[0], min(SIDE_CARD[1], room * 2 // 5)) if side_by_side else 0
+        self._cards.setColumnMinimumWidth(2, side)
+        if (in_a_row, side_by_side) == self._arranged:
+            return
+        self._arranged = in_a_row, side_by_side
+        across = 4 if in_a_row else 2
+        for n, tile in enumerate(self._tile_list):
+            self._tiles.addWidget(tile, n // across, n % across)
+        for column in range(4):
+            self._tiles.setColumnStretch(column, 1 if column < across else 0)
+
+        recent, attention, new, top = self._card_list
+        if side_by_side:
+            self._cards.addWidget(recent, 0, 0, 3, 2)
+            for row, card in enumerate((attention, new, top)):
+                self._cards.addWidget(card, row, 2)
+            order = (recent, attention, new, top)
+        else:  # what may need doing comes first
+            order = (attention, recent, new, top)
+            for row, card in enumerate(order):
+                self._cards.addWidget(card, row, 0)
+        for column in range(3):
+            self._cards.setColumnStretch(column, 1 if side_by_side or column == 0 else 0)
+        # the Tab key goes through the cards in the order they're seen
+        stops = [w for card in order for w in card.findChildren(QWidget) if _takes_tab(w)]
+        for before, after in pairwise(stops):
+            QWidget.setTabOrder(before, after)
 
     def _welcome(self) -> Page:
         t = self.theme
@@ -117,8 +174,10 @@ class DashboardPage(QWidget):
             [button("Add sighting", "primary", "plus", self.theme, self.add_requested.emit)],
         )
 
-        tiles = QHBoxLayout()
-        tiles.setSpacing(12)
+        page.subtitle.setWordWrap(True)
+
+        self._tiles = QGridLayout()
+        self._tiles.setSpacing(12)
         diff = n.year_species - n.last_year_species_to_date
         compare = (
             f"{diff} more than this time in {today.year - 1}"
@@ -127,7 +186,7 @@ class DashboardPage(QWidget):
             if diff < 0
             else f"Same as this time in {today.year - 1}"
         )
-        for tile in (
+        self._tile_list = (
             StatTile(
                 "Total sightings",
                 f"{n.total_sightings:,}",
@@ -149,10 +208,9 @@ class DashboardPage(QWidget):
                 f"{n.month_sightings:,}",
                 plural(n.month_days, "day") + " out recording" if n.month_days else "",
             ),
-        ):
-            tiles.addWidget(tile, 1)
+        )
         holder = QWidget()
-        holder.setLayout(tiles)
+        holder.setLayout(self._tiles)
         page.add(holder)
 
         # this year's activity: a square per day, darker = more sightings
@@ -171,8 +229,8 @@ class DashboardPage(QWidget):
         if past is not None:
             page.add(past)
 
-        grid = QGridLayout()
-        grid.setSpacing(12)
+        self._cards = QGridLayout()
+        self._cards.setSpacing(12)
         recent_card, rv = _card("Recent sightings")
         for s in self.ctx.sightings.page(SightingFilter(), "date", True, 0, 8):
             rv.addWidget(sighting_row(self.ctx, self.theme, s, self.open_sighting.emit))
@@ -185,7 +243,6 @@ class DashboardPage(QWidget):
         )
         rv.addWidget(view_all, 0, Qt.AlignmentFlag.AlignLeft)
         rv.addStretch(1)  # rows stay together at the top when the card is tall
-        grid.addWidget(recent_card, 0, 0, 3, 2)
 
         attention, av = _card("Needs attention")
         any_item = False
@@ -218,9 +275,9 @@ class DashboardPage(QWidget):
         if not any_item:
             ok = QLabel("Nothing else needs your attention.")
             ok.setProperty("role", "muted")
+            ok.setWordWrap(True)
             av.addWidget(ok)
         av.addStretch(1)
-        grid.addWidget(attention, 0, 2)
 
         new, nv = _card(f"New in {today.year}")
         firsts = self.ctx.statistics.recent_firsts(5)
@@ -233,6 +290,7 @@ class DashboardPage(QWidget):
                     f"{fmt_date(f.day, 'day')} · {badge}",
                     "›",
                     lambda sid=f.sighting_id: self.open_sighting.emit(sid),
+                    fit="elide",
                 )
             )
         if not firsts:
@@ -240,7 +298,6 @@ class DashboardPage(QWidget):
             none.setProperty("role", "muted")
             nv.addWidget(none)
         nv.addStretch(1)
-        grid.addWidget(new, 1, 2)
 
         top, tv = _card(f"Most seen in {today.year}")
         this_year = SightingFilter(date_from=date(today.year, 1, 1), date_to=today)
@@ -256,12 +313,9 @@ class DashboardPage(QWidget):
         )
         tv.addWidget(chart)
         tv.addStretch(1)
-        grid.addWidget(top, 2, 2)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(2, 1)
+        self._card_list = (recent_card, attention, new, top)
         holder2 = QWidget()
-        holder2.setLayout(grid)
+        holder2.setLayout(self._cards)
         page.add(holder2)
         page.finish()
         return page

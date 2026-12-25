@@ -48,7 +48,11 @@ class RowButton(QFrame):
     """A clickable row: icon/thumbnail · title + meta · side text.
 
     A QFrame rather than a QPushButton: a button doesn't grow to fit a layout
-    inside it, which made rows overlap. Keyboard: Tab to it, Enter/Space to open."""
+    inside it, which made rows overlap. Keyboard: Tab to it, Enter/Space to open.
+
+    `fit` is what happens to text that's too long: "elide" ends it in "…" (for names),
+    "wrap" gives it more lines (for advice, which must be read whole), and "" widens the
+    row."""
 
     clicked = Signal()
 
@@ -60,7 +64,7 @@ class RowButton(QFrame):
         side: str = "",
         on_click: Callable[[], None] | None = None,
         rich: bool = False,
-        elide: bool = False,
+        fit: str = "",
     ) -> None:
         super().__init__()
         self.setObjectName("RowButton")
@@ -76,12 +80,15 @@ class RowButton(QFrame):
             h.addWidget(self.picture)
         texts = QVBoxLayout()
         texts.setSpacing(1)
-        t = QLabel(title)
+        t = ElidedLabel(title) if fit == "elide" else QLabel(title)
         t.setObjectName("RowTitle")
         if rich:
             t.setTextFormat(Qt.TextFormat.RichText)
-        m = ElidedLabel(meta) if elide else QLabel(meta)
+        m = ElidedLabel(meta) if fit == "elide" else QLabel(meta)
         m.setObjectName("RowMeta")
+        if fit == "wrap":
+            t.setWordWrap(True)
+            m.setWordWrap(True)
         for w in (t, m):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             texts.addWidget(w)
@@ -166,6 +173,7 @@ def sighting_row(ctx: AppContext, theme: ThemeManager, s: Sighting, on_click) ->
         f"{_where(s)} · {category.name}",
         side,
         lambda: on_click(s.id),
+        fit="elide",
     )
     _fetch_picture(ctx, row, photo, 44)
     return row
@@ -237,7 +245,7 @@ def past_day_row(
         meta,
         "›",
         lambda: on_click(past.summary.day),
-        elide=True,
+        fit="elide",
     )
     _fetch_picture(ctx, row, photo, 44)
     return row
@@ -253,4 +261,11 @@ def attention_row(
 ) -> RowButton:
     t = theme.tokens
     colour = {"warning": t.warning, "good": t.good_text}.get(tone, t.text_2)
-    return RowButton(pixmap(icon_name, colour, 20), title, meta, "›" if on_click else "", on_click)
+    return RowButton(
+        pixmap(icon_name, colour, 20),
+        title,
+        meta,
+        "›" if on_click else "",
+        on_click,
+        fit="wrap",
+    )

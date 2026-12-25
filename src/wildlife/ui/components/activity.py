@@ -16,7 +16,7 @@ from wildlife.ui.theme.manager import ThemeManager
 
 LABEL_W = 26  # room for 'Mon', 'Wed', 'Fri'
 HEAD_H = 16  # room for month names
-GAP = 3
+GAP, SMALL_GAP = 3, 2  # between squares; the small one when squares would be under 6 px
 
 
 class ActivityStrip(QWidget):
@@ -52,11 +52,13 @@ class ActivityStrip(QWidget):
     def _weeks(self) -> int:
         return math.ceil(((date(self.year, 12, 31) - self._start()).days + 1) / 7)
 
-    def _cell(self) -> float:
-        return max(6.0, min(14.0, (self.width() - LABEL_W) / self._weeks() - GAP))
+    def _grid(self) -> tuple[float, float]:
+        """(size of a square, distance from one to the next), so that the whole year fits."""
+        step = max(5.0, min(14.0 + GAP, (self.width() - LABEL_W) / self._weeks()))
+        return step - (GAP if step >= 6 + GAP else SMALL_GAP), step
 
     def _resize(self) -> None:
-        self.setFixedHeight(int(HEAD_H + 7 * (self._cell() + GAP)))
+        self.setFixedHeight(int(HEAD_H + 7 * self._grid()[1]))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -68,13 +70,13 @@ class ActivityStrip(QWidget):
     def _rect(self, day: date) -> QRectF:
         offset = (day - self._start()).days
         week, weekday = divmod(offset, 7)
-        size = self._cell()
-        return QRectF(LABEL_W + week * (size + GAP), HEAD_H + weekday * (size + GAP), size, size)
+        size, step = self._grid()
+        return QRectF(LABEL_W + week * step, HEAD_H + weekday * step, size, size)
 
     def day_at(self, pos: QPointF) -> date | None:
-        size = self._cell()
-        week = int((pos.x() - LABEL_W) // (size + GAP))
-        weekday = int((pos.y() - HEAD_H) // (size + GAP))
+        _, step = self._grid()
+        week = int((pos.x() - LABEL_W) // step)
+        weekday = int((pos.y() - HEAD_H) // step)
         if pos.x() < LABEL_W or pos.y() < HEAD_H or not 0 <= weekday < 7:
             return None
         day = self._start() + timedelta(days=week * 7 + weekday)

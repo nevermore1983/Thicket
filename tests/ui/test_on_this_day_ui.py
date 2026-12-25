@@ -37,7 +37,7 @@ def card(window) -> QFrame | None:
 
 def rows(window) -> list[tuple[str, str]]:
     return [
-        (r.findChild(QLabel, "RowTitle").text(), r.findChild(ElidedLabel).full_text())
+        (r.findChild(QLabel, "RowTitle").text(), r.findChild(ElidedLabel, "RowMeta").full_text())
         for r in card(window).findChildren(RowButton)
     ]
 
@@ -128,7 +128,7 @@ def test_a_long_row_is_cut_to_fit(window, qtbot):
     window.go("dashboard")
     window.dashboard.refresh()
     window.resize(window.minimumSize())
-    label = card(window).findChild(ElidedLabel)
+    label = card(window).findChild(ElidedLabel, "RowMeta")
     qtbot.waitUntil(lambda: label.text().endswith("…"), timeout=2000)
     assert label.toolTip() == label.full_text() == label.accessibleName()
     assert label.fontMetrics().horizontalAdvance(label.text()) <= label.width()

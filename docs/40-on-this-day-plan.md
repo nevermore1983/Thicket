@@ -6,7 +6,7 @@
 
 **Step 1 done (25 Dec):** results in section 5.
 
-**Step 2 prepared (25 Dec):** 1.20.0 is ready to publish (section 6).
+**Step 2 done (25 Dec):** released as 1.20.0 (section 6).
 
 Two things:
 
