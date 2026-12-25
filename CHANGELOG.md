@@ -2,6 +2,21 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.20.0
+
+**On this day.** The dashboard now shows what you saw on today's date in earlier years, with a row for each year: how many sightings, which species, and where. Click a row to open that day in the calendar.
+
+- **Lifers come first.** A species you'd never seen before that day is named first, with a star.
+- **Nothing on today's date?** The card is then called **Around this day**, and shows each year's closest day, up to 3 days away. If there's nothing then either, there's no card.
+- **The five latest years are shown,** with a link to show the rest.
+- **29 February** has its day too: in ordinary years, its sightings are shown on the 28th.
+
+Also:
+
+- **The Map page's buttons no longer get squeezed.** With the side panel open, their words were cut short in windows under about 1,270 pixels wide, or 1,500 in **Heat**. Now they move onto a second line when there isn't room.
+- **The filters do the same,** on every page that has them. With several chosen in a small window, you couldn't read them.
+- In **Heat**, "Weight: individuals counted" is now "Weight: individuals". It works as before.
+
 ## 1.19.2
 
 **The side panel fits small windows, and the region packs' credits are complete.**

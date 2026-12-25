@@ -6,6 +6,8 @@
 
 **Step 1 done (25 Dec):** results in section 5.
 
+**Step 2 prepared (25 Dec):** 1.20.0 is ready to publish (section 6).
+
 Two things:
 
 1. **On this day:** a card on the dashboard with what you saw on today's date in earlier years.
@@ -115,3 +117,10 @@ The row below (the filters, and "… sightings on the map") gets the same check,
 **Checks:** 1,141 tests pass, 21 of them new. I broke the code in 10 ways to see if the tests noticed. They caught 6 at first. Two of the misses were cases I hadn't tested, and one was a weak test: with wrapping switched off, the buttons overlapped and nothing failed. Those three are caught now. The last change gives the same results either way, so there was nothing to catch.
 
 **Noticed, not changed:** in the smallest window with the side panel open, the dashboard has to be scrolled sideways (913 px of content in 512 px of room). It did that before too: the four totals and the three columns of cards don't rearrange.
+
+## 6. Step 2: 1.20.0 prepared (25 Dec)
+
+- The changelog, the website's help page ("On this day") and features page, and the version number.
+- All 1,141 tests pass, and the packaged app passes its self-test.
+- The website's dashboard pictures are the old ones, without the new card.
+- Still to come, on GitHub before it publishes: all the tests again, and the install, upgrade and uninstall checks.
