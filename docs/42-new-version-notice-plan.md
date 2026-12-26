@@ -4,7 +4,7 @@
 
 **Your choices (25 Dec):** offered in Settings and in the welcome window (unticked), and checked at most once a day.
 
-**Step 1 done (25 Dec):** results in section 8. **Step 2 done (25 Dec):** results in section 9.
+**Step 1 done (25 Dec):** results in section 8. **Step 2 done (25 Dec):** results in section 9. **Released as 1.21.0 (25 Dec).**
 
 At the moment, the only way to find out about a new version is to visit the website. This adds:
 
@@ -134,3 +134,4 @@ v1.21.0's first run on GitHub stopped at one test, so nothing was published. Ins
 
 - **Thicket hasn't got slower.** That code is the same as in 1.20.1, and it takes 12 seconds on the PC it's developed on. GitHub's machine was slow: all the tests took 644 seconds, against 317 to 563 for the eight releases before.
 - **The three timed tests now allow four times as long on GitHub,** and are as strict as before everywhere else.
+- **The second attempt passed, and published 1.21.0.** It was the same tag and the same code, without the change to the timed tests. The tests took 585 seconds.
