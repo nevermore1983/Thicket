@@ -245,6 +245,8 @@ class WildlifeImporter:
             imports_repo.finish_batch(conn, batch, len(result.added), 0, len(result.skipped))
         self._bring_photos(plan, links, result, progress)
         self._bring_sounds(plan, sound_links, result, progress)
+        with self._db.transaction() as conn:
+            imports_repo.note_linked_files(conn)
         log.info("Thicket import %s: %s", plan.file_name, result.describe())
         self._events.publish("places", tuple(result.places))
         self._events.publish("outings", tuple(result.outings))

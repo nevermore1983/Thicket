@@ -394,9 +394,9 @@ def test_data_from_before_recordings(tmp_path):
     conn.close()
 
     ctx = AppContext.open(paths)
-    assert ctx.schema_version == 13
+    assert ctx.schema_version == available_migrations()[-1].version
     ctx.close()
-    assert len(list(paths.internal_backups.glob("*before-upgrade-v12-to-v13.db"))) == 1
+    assert len(list(paths.internal_backups.glob("*before-upgrade-v12-to-v*.db"))) == 1
 
     paths = DataPaths(tmp_path / "Restored").ensure()
     restore.request_restore(paths, backup)

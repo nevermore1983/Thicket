@@ -31,7 +31,7 @@ from wildlife.domain.sound_files import (
     date_from_name,
     is_sound,
 )
-from wildlife.media.sound_reader import read_length
+from wildlife.media.sound_reader import check_ready, read_length
 from wildlife.services.events import EventHub
 from wildlife.services.settings import SettingsService
 from wildlife.services.sightings import Undo
@@ -54,11 +54,15 @@ class SoundSummary:
 
 
 # ---- when it was recorded ---------------------------------------------------------------
-def recorded_at(path: Path, name: str | None = None) -> tuple[str | None, str | None]:
+def recorded_at(
+    path: Path, name: str | None = None, *, note_only: bool = False
+) -> tuple[str | None, str | None]:
     """('YYYY-MM-DD HH:MM:SS', 'file' or 'file_name'), or (None, None) if nothing says.
 
     An AudioMoth's note comes first, as it alone gives the time zone. Then the file's name,
-    then the date a phone writes in an M4A, which can be when the recording ended."""
+    then the date a phone writes in an M4A, which can be when the recording ended. With
+    `note_only`, for a file from a website, only the note is used: the website chose the
+    name, and may have written the date itself."""
     try:
         with path.open("rb") as f:
             comment, made = _wav_comment(f), _m4a_date(f)
@@ -67,6 +71,8 @@ def recorded_at(path: Path, name: str | None = None) -> tuple[str | None, str | 
         comment, made = "", None
     if found := date_from_comment(comment):
         return found, "file"
+    if note_only:
+        return None, None
     if found := date_from_name(name or path.name):
         return found, "file_name"
     return (made, "file") if made else (None, None)
@@ -141,22 +147,28 @@ class SoundService:
         settings: SettingsService,
         length_of: Callable[[Path], int] = read_length,
         picture_of: Callable[[Path, Callable[[], bool]], object] = draw_picture,
+        check_ready: Callable[[], None] = check_ready,
     ) -> None:
         self._paths, self._db, self._events, self._settings = paths, db, events, settings
         self._length_of = length_of  # milliseconds; raises SoundError if it isn't sound
         self._picture_of = picture_of  # rows of 0-255 (or None if told to stop)
+        self.check_ready = check_ready  # raises SoundError if this PC can't read recordings
 
     # ---- adding ------------------------------------------------------------------
     def add_files(
-        self, files: Iterable[Path], progress: Callable[[int, int], None] = lambda d, t: None
+        self,
+        files: Iterable[Path],
+        progress: Callable[[int, int], None] = lambda d, t: None,
+        *,
+        from_website: bool = False,
     ) -> SoundSummary:
         """Copy recordings into the library. They then need attaching to a sighting: any
-        that never are go to the recycle bin (`tidy`)."""
+        that never are go to the recycle bin (`tidy`). `from_website`: see `recorded_at`."""
         files, summary = [Path(f) for f in files], SoundSummary()
         for i, path in enumerate(files):
             progress(i, len(files))
             try:
-                sound, is_new = self._add_one(path)
+                sound, is_new = self._add_one(path, from_website)
             except SoundError as exc:
                 log.info("Recording not added: %s", exc)
                 summary.failed.append((path.name, exc.user_message))
@@ -170,7 +182,7 @@ class SoundService:
             self._events.publish(TOPIC, tuple(s.id for s in summary.added))
         return summary
 
-    def _add_one(self, path: Path) -> tuple[Sound, bool]:
+    def _add_one(self, path: Path, from_website: bool) -> tuple[Sound, bool]:
         if not is_sound(path):
             raise SoundError("Not a type of recording Thicket takes")
         size = path.stat().st_size
@@ -188,7 +200,7 @@ class SoundService:
                 log.info("Adding it again put back the missing file of recording %s", known.id)
             return known, False
         duration = self._length_of(path)
-        when, source = recorded_at(path)
+        when, source = recorded_at(path, note_only=from_website)
         folder = when or datetime.now().strftime("%Y-%m-%d")
         rel = f"sounds/{folder[:4]}/{folder[5:7]}/{sha}{path.suffix.lower()}"
         dest = self._paths.root / rel

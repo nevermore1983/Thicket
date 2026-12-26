@@ -1,20 +1,11 @@
-"""Importing iNaturalist exports: matching names, re-imports, Undo and photos.
+"""Importing iNaturalist exports: matching names, re-imports and Undo. (Downloading photos
+and recordings is in test_inaturalist_files.py.) All rows are invented."""
 
-All rows are invented, and the internet is replaced by a fake that serves made-up
-API answers and tiny generated photos.
-"""
-
-import io
-import json
 from dataclasses import replace
 from datetime import date
 
-import pytest
-from PIL import Image
-
 from helpers import inat_csv, inat_row, taxon_id
 from wildlife.domain.codes import Identification
-from wildlife.domain.errors import OnlineServiceError
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import PlaceDraft
 from wildlife.services.inaturalist import ADD, SAME, SKIP, UPDATE, name_variants
@@ -154,96 +145,6 @@ def test_undo_removes_the_whole_import(ctx, tmp_path):
     assert plan.rows[0].action == ADD  # gone, so it can be imported again
     with ctx.db.connection() as conn:
         assert conn.execute("SELECT COUNT(*) FROM import_batch").fetchone()[0] == 0
-
-
-# ---- photos -------------------------------------------------------------------------
-def jpeg(colour) -> bytes:
-    out = io.BytesIO()
-    Image.new("RGB", (40, 30), colour).save(out, "JPEG")
-    return out.getvalue()
-
-
-class FakeInternet:
-    """Answers like iNaturalist would; remembers what was asked for."""
-
-    def __init__(self, api_works=True):
-        self.asked: list[str] = []
-        self.api_works = api_works
-
-    def __call__(self, url: str) -> bytes:
-        assert is_allowed(url), url
-        self.asked.append(url)
-        if url.startswith("https://api.inaturalist.org/"):
-            if not self.api_works:
-                raise OnlineServiceError("API down")
-            ids = url.split("id=")[1].split("&")[0].split(",")
-            results = [
-                {
-                    "id": int(i),
-                    "photos": [
-                        {
-                            "id": int(i) * 10 + k,
-                            "url": f"https://static.inaturalist.org/photos/{int(i) * 10 + k}/square.jpg",
-                        }
-                        for k in (1, 2)
-                    ],
-                }
-                for i in ids
-            ]
-            return json.dumps({"results": results}).encode()
-        if "/original." in url and "photos/5002/" in url:
-            raise OnlineServiceError("No original")  # falls back to the large size
-        return jpeg((len(self.asked) * 7 % 255, 90, 40))
-
-
-@pytest.fixture
-def online(ctx):
-    internet = FakeInternet()
-    ctx.inaturalist._fetch = internet
-    ctx.inaturalist._pause = lambda seconds: None
-    return internet
-
-
-def test_photos_are_fetched_and_attached(ctx, tmp_path, online):
-    _, result = import_rows(ctx, tmp_path, [inat_row(1), inat_row(2, "Vulpes vulpes")])
-    fetched = ctx.inaturalist.fetch_photos(result)
-    assert fetched.describe() == "4 photos added"
-    photos = ctx.photos.for_sighting(result.added[0])
-    assert [p.original_name for p in photos] == ["inaturalist-10011.jpg", "inaturalist-10012.jpg"]
-    assert all("/original." in u for u in online.asked[1:])
-    again = ctx.inaturalist.fetch_photos(result)  # nothing left to fetch
-    assert again.fetched == 0 and len(online.asked) == 5
-
-
-def test_export_links_are_used_when_the_api_is_down(ctx, tmp_path, online):
-    online.api_works = False
-    _, result = import_rows(ctx, tmp_path, [inat_row(1), inat_row(2, "Vulpes vulpes")])
-    fetched = ctx.inaturalist.fetch_photos(result)
-    assert fetched.fetched == 2
-    assert online.asked[-2:] == [  # photo 5002 has no original, so "large" is used
-        "https://inaturalist-open-data.s3.amazonaws.com/photos/5002/original.jpg",
-        "https://inaturalist-open-data.s3.amazonaws.com/photos/5002/large.jpg",
-    ]
-
-
-def test_photos_need_online_features(ctx, tmp_path, online):
-    ctx.settings.update(allow_online=False)
-    _, result = import_rows(ctx, tmp_path, [inat_row(1)])
-    with pytest.raises(OnlineServiceError, match="Allow online features"):
-        ctx.inaturalist.fetch_photos(result)
-    assert online.asked == []
-
-
-def test_undo_puts_fetched_photos_in_the_recycle_bin(ctx, tmp_path, online):
-    _, result = import_rows(ctx, tmp_path, [inat_row(1)])
-    ctx.inaturalist.fetch_photos(result)
-    result.undo.run()
-    assert len(ctx.photos.recycle_bin()) == 2 and ctx.photos.inbox() == []
-    _, again = import_rows(ctx, tmp_path, [inat_row(1)])  # importing again reuses them
-    asked = len(online.asked)
-    assert ctx.inaturalist.fetch_photos(again).already == 2
-    assert len(online.asked) == asked + 1  # only the API was asked
-    assert ctx.photos.recycle_bin() == []
 
 
 def test_only_known_hosts_over_https():

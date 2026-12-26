@@ -163,31 +163,80 @@ def delete_batch(conn: sqlite3.Connection, batch_id: int) -> None:
     conn.execute("DELETE FROM import_batch WHERE id = ?", (batch_id,))
 
 
-# --- photos fetched from a website ---------------------------------------------
-def photo_by_source(conn: sqlite3.Connection, source: str, source_id: str) -> int | None:
+# --- photos and recordings fetched from a website ---------------------------------
+PHOTO, SOUND = "photo", "sound"  # source_file.kind, and the names of their tables
+
+
+def file_by_source(conn: sqlite3.Connection, kind: str, source: str, file_id: str) -> int | None:
+    """The photo or recording with this number on that website, if it's in the library."""
     row = conn.execute(
-        "SELECT id FROM photo WHERE source = ? AND source_id = ?", (source, source_id)
+        f"SELECT id FROM {kind} WHERE source = ? AND source_id = ?", (source, file_id)
     ).fetchone()
     return row[0] if row else None
 
 
-def set_photo_source(conn: sqlite3.Connection, photo_id: int, source: str, source_id: str) -> None:
+def set_file_source(
+    conn: sqlite3.Connection, kind: str, our_id: int, source: str, file_id: str
+) -> None:
     conn.execute(
-        "UPDATE photo SET source = ?, source_id = ? WHERE id = ? AND source_id IS NULL",
-        (source, source_id, photo_id),
+        f"UPDATE {kind} SET source = ?, source_id = ? WHERE id = ? AND source_id IS NULL",
+        (source, file_id, our_id),
     )
 
 
-def sightings_without_photos(conn: sqlite3.Connection, source: str) -> dict[str, int]:
-    """Imported sightings (not deleted) with no photo yet: source id -> sighting id."""
+def sightings_from(conn: sqlite3.Connection, source: str) -> dict[str, int]:
+    """Imported sightings that aren't deleted: source id -> sighting id."""
     rows = conn.execute(
-        """SELECT s.source_id, s.id FROM sighting s
-           WHERE s.source = ? AND s.deleted_at IS NULL
-             AND NOT EXISTS (SELECT 1 FROM sighting_photo sp JOIN photo p ON p.id = sp.photo_id
-                             WHERE sp.sighting_id = s.id AND p.deleted_at IS NULL)""",
+        "SELECT source_id, id FROM sighting WHERE source = ? AND source_id IS NOT NULL "
+        "AND deleted_at IS NULL ORDER BY id",
         (source,),
     )
     return dict(rows.fetchall())
+
+
+def is_live(conn: sqlite3.Connection, sighting_id: int) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sighting WHERE id = ? AND deleted_at IS NULL", (sighting_id,)
+    ).fetchone()
+    return row is not None
+
+
+def sightings_with(conn: sqlite3.Connection, kind: str) -> set[int]:
+    """Sightings with a photo (or recording), wherever it came from. A recording in the
+    recycle bin counts, as it's still linked to its sighting."""
+    return {r[0] for r in conn.execute(f"SELECT DISTINCT sighting_id FROM sighting_{kind}")}
+
+
+def files_dealt_with(conn: sqlite3.Connection, source: str) -> set[tuple[str, str, str]]:
+    """(source id of the sighting or '', kind, file id) of every file fetched before."""
+    rows = conn.execute(
+        "SELECT record_id, kind, file_id FROM source_file WHERE source = ?", (source,)
+    )
+    return {tuple(r) for r in rows}
+
+
+def note_files(
+    conn: sqlite3.Connection, source: str, record_id: str, files: list[tuple[str, str]]
+) -> None:
+    """These files, (kind, file id), have been dealt with for this record."""
+    conn.executemany(
+        "INSERT OR IGNORE INTO source_file (source, record_id, kind, file_id) VALUES (?, ?, ?, ?)",
+        [(source, record_id, kind, file_id) for kind, file_id in files],
+    )
+
+
+def note_linked_files(conn: sqlite3.Connection) -> None:
+    """The same for every file on a sighting from the same website (after bringing in a
+    Thicket export, which has both). CROSS JOIN: SQLite's own choice of order was slow, as
+    migration 0014 explains."""
+    for kind in (PHOTO, SOUND):
+        conn.execute(
+            f"""INSERT OR IGNORE INTO source_file
+                SELECT s.source, s.source_id, '{kind}', f.source_id FROM {kind} f
+                CROSS JOIN sighting_{kind} l ON l.{kind}_id = f.id
+                CROSS JOIN sighting s ON s.id = l.sighting_id AND s.source = f.source
+                WHERE f.source_id IS NOT NULL AND s.source_id IS NOT NULL"""
+        )
 
 
 def taxon_by_key(conn: sqlite3.Connection, key: str) -> int | None:

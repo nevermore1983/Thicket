@@ -194,6 +194,7 @@ The full schema with comments is in [`0001_initial.sql`](../src/wildlife/data/mi
 | `photo` | 5,000 | Library files (one row per unique image) |
 | `sighting_photo` | ~4,700 | Which photos belong to which sightings |
 | `sound`, `sighting_sound` | (added in 1.22.0) | Sound recordings, and which sightings they belong to ([docs/43](43-sound-recordings-plan.md)) |
+| `source_file` | (added in 1.23.0) | Which of iNaturalist's photos and recordings have been dealt with ([docs/44](44-inaturalist-recordings-plan.md)) |
 | `setting` | a few | Only settings you changed |
 
 ### 4.2 Key decisions, and why

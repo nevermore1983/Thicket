@@ -138,7 +138,7 @@ class AppContext:
         self.map = MapService(self.db, self.settings)
         self.statistics = StatisticsService(self.db, self.settings)
         self.inaturalist = InaturalistImporter(
-            self.paths, self.db, self.events, self.settings, self.photos
+            self.paths, self.db, self.events, self.settings, self.photos, self.sounds
         )
         self.ebird = EbirdImporter(self.paths, self.db, self.events, self.settings, self.photos)
         self.export = ExportService(self.paths, self.db, self.settings)

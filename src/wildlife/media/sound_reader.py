@@ -85,6 +85,11 @@ def _decode(path: Path, hear: Callable[[object], bool], rate: int | None = None)
     return duration
 
 
+def check_ready() -> None:
+    """Raises SoundError, saying why, if this PC can't read recordings at all."""
+    qt_multimedia()
+
+
 def read_length(path: Path) -> int:
     """How long the recording lasts, in milliseconds. Raises SoundError if no sound can be
     read from it. Only the start is decoded, so an hour-long file is as quick as a short one."""

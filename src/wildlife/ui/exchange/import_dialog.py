@@ -671,7 +671,7 @@ class ImportDialog(QDialog):
         self.stop_btn.show()
 
         def work(report):
-            return self.ctx.inaturalist.fetch_photos(
+            return self.ctx.inaturalist.fetch_files(
                 result,
                 lambda d, t: report(f"Downloading photos: {d:,} of {t:,}", d / t if t else 1),
                 self._cancel.is_set,
