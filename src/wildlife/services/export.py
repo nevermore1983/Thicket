@@ -50,7 +50,10 @@ log = logging.getLogger(__name__)
 Progress = Callable[[int, int], None]
 
 FORMAT_NAME = "wildlife-export"
-FORMAT_VERSION = 1
+# The newest layout this Thicket reads. 2 has sound recordings (1.22.0). An export without any
+# still says 1, so an older Thicket can read it; one with them is refused there, rather than
+# read with the recordings left out unsaid.
+FORMAT_VERSION = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,15 +96,15 @@ FORMATS = {
             "Thicket data (JSON)",
             ".json",
             False,
-            "Everything except photo files, exact. Thicket can import it again.",
+            "Everything except the photo and sound files, exact. Thicket can import it again.",
         ),
         ExportFormat(
             "archive",
             "Everything, with photos (.zip)",
             ".zip",
             False,
-            "All your sightings, places and outings and every photo file, plus spreadsheet and Darwin "
-            "Core copies and a README. Thicket can import it again.",
+            "All your sightings, places and outings and every photo file and recording, plus "
+            "spreadsheet and Darwin Core copies and a README. Thicket can import it again.",
         ),
     )
 }
@@ -126,17 +129,23 @@ class ExportSummary:
     path: Path
     sightings: int
     photos: int = 0
+    sounds: int = 0
     without_location: int = 0  # left out of map data
     missing_photos: list[str] = field(default_factory=list)  # files not found in the library
+    missing_sounds: list[str] = field(default_factory=list)
 
     def describe(self) -> str:
         parts = [f"{self.sightings:,} sighting{'s' if self.sightings != 1 else ''}"]
         if self.photos:
             parts.append(f"{self.photos:,} photo{'s' if self.photos != 1 else ''}")
+        if self.sounds:
+            parts.append(f"{self.sounds:,} recording{'s' if self.sounds != 1 else ''}")
         if self.without_location:
             parts.append(f"{self.without_location:,} without a location left out")
         if self.missing_photos:
             parts.append(f"{len(self.missing_photos):,} photo files missing")
+        if self.missing_sounds:
+            parts.append(f"{len(self.missing_sounds):,} recordings missing")
         return " · ".join(parts)
 
 
@@ -419,9 +428,15 @@ class ExportService:
             summary = ExportSummary(dest, len(rows))
             try:
                 if options.format == "archive":
-                    self._archive(conn, options, rows, photo_rows, part, summary, progress)
+                    sound_rows = repo.sounds_of(conn, [r["id"] for r in rows])
+                    self._archive(
+                        conn, options, rows, photo_rows, sound_rows, part, summary, progress
+                    )
                 elif options.format == "json":
-                    part.write_bytes(self._json(conn, options, rows, photo_rows, {}))
+                    sound_rows = repo.sounds_of(conn, [r["id"] for r in rows])
+                    part.write_bytes(
+                        self._json(conn, options, rows, photo_rows, sound_rows, {}, {})
+                    )
                 elif options.with_photos:
                     self._shared_zip(options, rows, photo_rows, part, summary, progress)
                 else:
@@ -509,9 +524,18 @@ class ExportService:
         return out.getvalue(), ".jpg"
 
     # ---- complete formats ---------------------------------------------------------------
-    def _json(self, conn, options, rows, photo_rows, files: dict[int, dict]) -> bytes:
+    def _json(
+        self,
+        conn,
+        options,
+        rows,
+        photo_rows,
+        sound_rows,
+        files: dict[int, dict],
+        sound_files: dict[int, dict],
+    ) -> bytes:
         """Thicket's own format: every field, linked by uuid. `files` maps a photo id to
-        where its files are inside an archive."""
+        where its files are inside an archive, and `sound_files` a recording's."""
         everything = options.flt.is_empty
         taxon_ids = {r["taxon_id"] for r in rows}
         place_ids = {r["place_id"] for r in rows if r["place_id"]}
@@ -519,9 +543,10 @@ class ExportService:
         outings = repo.outings(conn, None if everything else outing_ids)
         place_ids |= {o["place_id"] for o in outings if o["place_id"]}
         photos = {p["id"]: p for v in photo_rows.values() for p in v}
+        sounds = {s["id"]: s for v in sound_rows.values() for s in v}
         data = {
             "format": FORMAT_NAME,
-            "format_version": FORMAT_VERSION,
+            "format_version": FORMAT_VERSION if sounds else 1,
             "exported_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "app_version": __version__,
             "schema_version": current_version(conn),
@@ -535,7 +560,13 @@ class ExportService:
             "outings": [_outing_json(o) for o in outings],
             "photos": [_photo_json(p, files.get(p["id"], {})) for p in photos.values()],
             "sightings": [
-                _sighting_json(r, [p["uuid"] for p in photo_rows.get(r["id"], [])]) for r in rows
+                _sighting_json(r, [p["uuid"] for p in photo_rows.get(r["id"], [])])
+                | (
+                    {"sounds": [s["uuid"] for s in sound_rows[r["id"]]]}
+                    if r["id"] in sound_rows
+                    else {}
+                )
+                for r in rows
             ],
             "species_notes": [
                 {
@@ -545,12 +576,18 @@ class ExportService:
                 for n in repo.species_notes(conn, None if everything else taxon_ids)
             ],
         }
+        if sounds:
+            data["sounds"] = [_sound_json(s, sound_files.get(s["id"], {})) for s in sounds.values()]
         return json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8")
 
-    def _archive(self, conn, options, rows, photo_rows, part, summary, progress) -> None:
+    def _archive(
+        self, conn, options, rows, photo_rows, sound_rows, part, summary, progress
+    ) -> None:
         photos = {p["id"]: p for v in photo_rows.values() for p in v}
-        total = len(photos)
+        sounds = {s["id"]: s for v in sound_rows.values() for s in v}
+        total = len(photos) + len(sounds)
         files: dict[int, dict] = {}
+        sound_files: dict[int, dict] = {}
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
             for i, p in enumerate(photos.values()):
                 progress(i, total)
@@ -567,12 +604,24 @@ class ExportService:
                     entry[key] = rel
                 files[p["id"]] = entry
                 summary.photos += "file" in entry
-            z.writestr("wildlife-export.json", self._json(conn, options, rows, photo_rows, files))
+            for i, s in enumerate(sounds.values(), len(photos)):
+                progress(i, total)
+                source = self._paths.root / s["rel_path"]
+                if not source.exists():
+                    summary.missing_sounds.append(s["rel_path"])
+                    continue
+                z.write(source, s["rel_path"], zipfile.ZIP_STORED)
+                sound_files[s["id"]] = {"file": s["rel_path"]}
+                summary.sounds += 1
+            z.writestr(
+                "wildlife-export.json",
+                self._json(conn, options, rows, photo_rows, sound_rows, files, sound_files),
+            )
             plain = ExportOptions("csv", options.flt)
             z.writestr("sightings.csv", self._shared_file(plain, rows, photo_rows, {}, summary))
             dwc = ExportOptions("dwc", options.flt)
             z.writestr("darwin-core.csv", self._shared_file(dwc, rows, photo_rows, {}, summary))
-            z.writestr("README.txt", _readme(len(rows), summary.photos))
+            z.writestr("README.txt", _readme(len(rows), summary.photos, summary.sounds))
         progress(total, total)
 
 
@@ -675,6 +724,23 @@ def _photo_json(p, files: dict) -> dict:
     )
 
 
+def _sound_json(s, files: dict) -> dict:
+    return (
+        _pick(
+            s,
+            "uuid",
+            "sha256",
+            "original_name",
+            "duration_ms",
+            "recorded_at",
+            "recorded_source",
+            "source",
+            "source_id",
+        )
+        | files
+    )
+
+
 def _sighting_json(r, photo_uuids: list[str]) -> dict:
     return _pick(
         r,
@@ -712,11 +778,17 @@ def _sighting_json(r, photo_uuids: list[str]) -> dict:
     }
 
 
-def _readme(sightings: int, photos: int) -> str:
+def _readme(sightings: int, photos: int, sounds: int = 0) -> str:
+    recordings = f", {sounds:,} sound recordings" if sounds else ""
+    folder = (
+        "sounds/               Your sound recordings, unchanged, in folders by year and month.\n"
+        if sounds
+        else ""
+    )
     return f"""Thicket export
 ==============
 
-Made by Thicket {__version__} on {datetime.now().strftime("%d %B %Y")}: {sightings:,} sightings, {photos:,} photos.
+Made by Thicket {__version__} on {datetime.now().strftime("%d %B %Y")}: {sightings:,} sightings, {photos:,} photos{recordings}.
 
 What's in this folder
 ---------------------
@@ -728,7 +800,7 @@ darwin-core.csv       The same sightings in Darwin Core, the standard for biolog
                       (accepted by iRecord, the NBN Atlas and GBIF).
 photos/               Your photo files, unchanged, in folders by year and month. A RAW
                       original (e.g. a .dng) sits next to its JPEG.
-
+{folder}
 Notes
 -----
 * Dates and times are UK clock time. Positions are WGS84 latitude/longitude; uncertainty

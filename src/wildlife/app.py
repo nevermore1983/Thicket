@@ -288,6 +288,8 @@ def _start_jobs(ctx: AppContext, theme, window) -> None:
         log.info("Emptied %d old sightings from the recycle bin", removed)
     ctx.outings.purge_deleted()
     ctx.photos.purge_recycle_bin()  # after sightings: their unused photos go with them
+    ctx.sounds.tidy()
+    ctx.sounds.purge_recycle_bin()  # after sightings, for the same reason
     ctx.backup.tidy_safety_copies()
     if ctx.backup.is_due():
         window.backup_now("auto")

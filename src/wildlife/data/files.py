@@ -12,12 +12,13 @@ never write into each other's file. Clean-up of `.part` files only removes old o
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import shutil
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -53,6 +54,39 @@ def write_atomically(dest: Path, write: Callable[[Path], None]) -> None:
 def copy_atomically(source: Path, dest: Path) -> None:
     """Copy `source` to `dest` (keeping its timestamps), complete or not at all."""
     write_atomically(dest, lambda tmp: shutil.copy2(source, tmp))
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def put_back_missing(
+    files: Iterable[tuple[str, str, int]],
+    root: Path,
+    folder: Path,
+    progress: Callable[[int, int], None] = lambda d, t: None,
+) -> int:
+    """Look through `folder` (and its sub-folders) for library files that have gone missing,
+    and put back every one whose contents match. `files` lists the library's: (sha256, path
+    relative to `root`, size). Returns how many came back. Only files of exactly the right
+    size are read, so a big folder is still quick."""
+    wanted = {sha: (root / rel, size) for sha, rel, size in files if not (root / rel).exists()}
+    sizes = {size for _, size in wanted.values()}
+    candidates = [f for f in folder.rglob("*") if f.is_file() and f.stat().st_size in sizes]
+    found = 0
+    for i, candidate in enumerate(candidates):
+        progress(i, len(candidates))
+        target = wanted.get(file_sha256(candidate))
+        if target is None or target[0].exists():
+            continue
+        copy_atomically(candidate, target[0])
+        found += 1
+    progress(len(candidates), len(candidates))
+    return found
 
 
 def is_stale_part(path: Path) -> bool:

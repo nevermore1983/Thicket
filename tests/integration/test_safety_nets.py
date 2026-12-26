@@ -105,7 +105,7 @@ def test_a_full_backup_drive_is_explained(ctx, monkeypatch):
     def full(*args, **kwargs):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(module.BackupService, "_mirror_photos", full)
+    monkeypatch.setattr(module.BackupService, "_mirror", full)
     with pytest.raises(BackupError) as failed:
         ctx.backup.backup_now("manual")
     assert "free space" in failed.value.user_message

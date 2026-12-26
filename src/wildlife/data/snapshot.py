@@ -13,7 +13,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-TABLES = ("sighting", "taxon", "place", "outing", "photo", "sighting_photo", "category", "setting")
+TABLES = (
+    "sighting",
+    "taxon",
+    "place",
+    "outing",
+    "photo",
+    "sighting_photo",
+    "sound",
+    "sighting_sound",
+    "category",
+    "setting",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,19 +72,23 @@ def open_read_only(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
 
-def photo_paths(path: Path) -> set[str]:
-    """Every photo file (RAW originals too) a backup's data refers to, as library paths
-    ('photos/2026/05/<hash>.jpg'), recycle bin included: restoring it needs them all.
-    Raises sqlite3.Error if the backup can't be read."""
+def library_paths(path: Path) -> set[str]:
+    """Every library file a database refers to: photos (RAW originals too) and sound
+    recordings, as library paths ('photos/2026/05/<hash>.jpg'), recycle bin included:
+    restoring it needs them all. Raises sqlite3.Error if the file can't be read."""
     conn = open_read_only(path)
     try:
-        return {
+        found = {
             r[0]
             for r in conn.execute(
                 "SELECT rel_path FROM photo UNION "
                 "SELECT raw_rel_path FROM photo WHERE raw_rel_path IS NOT NULL"
             )
         }
+        # A backup made before 1.22.0 has no recordings, nor a table for them
+        if conn.execute("SELECT 1 FROM sqlite_schema WHERE name = 'sound'").fetchone():
+            found |= {r[0] for r in conn.execute("SELECT rel_path FROM sound")}
+        return found
     finally:
         conn.close()
 

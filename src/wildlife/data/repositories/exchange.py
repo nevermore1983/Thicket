@@ -47,6 +47,23 @@ def photos_of(conn: sqlite3.Connection, sighting_ids: list[int]) -> dict[int, li
     return out
 
 
+def sounds_of(conn: sqlite3.Connection, sighting_ids: list[int]) -> dict[int, list[sqlite3.Row]]:
+    """Recordings (not in the recycle bin) of these sightings, in order."""
+    out: dict[int, list[sqlite3.Row]] = {}
+    for start in range(0, len(sighting_ids), 500):
+        chunk = sighting_ids[start : start + 500]
+        marks = ",".join("?" * len(chunk))
+        rows = conn.execute(
+            f"""SELECT ss.sighting_id, s.* FROM sighting_sound ss JOIN sound s ON s.id = ss.sound_id
+                WHERE s.deleted_at IS NULL AND ss.sighting_id IN ({marks})
+                ORDER BY ss.sighting_id, ss.sort_order, s.id""",
+            chunk,
+        )
+        for r in rows:
+            out.setdefault(r["sighting_id"], []).append(r)
+    return out
+
+
 def places(conn: sqlite3.Connection, ids: set[int] | None = None) -> list[sqlite3.Row]:
     """Saved places: all of them, or just these."""
     rows = conn.execute("SELECT * FROM place ORDER BY name COLLATE NOCASE").fetchall()
@@ -89,8 +106,8 @@ def add_species_note(conn: sqlite3.Connection, taxon_id: int, notes: str) -> boo
 
 # --- importing Thicket's own export ----------------------------------------------------
 def ids_by_uuid(conn: sqlite3.Connection, table: str) -> dict[str, int]:
-    """uuid -> id for places, outings, sightings or photos (deleted ones included)."""
-    if table not in ("place", "outing", "sighting", "photo"):
+    """uuid -> id for places, outings, sightings, photos or recordings (deleted ones included)."""
+    if table not in ("place", "outing", "sighting", "photo", "sound"):
         raise ValueError(table)
     return dict(conn.execute(f"SELECT uuid, id FROM {table} WHERE uuid IS NOT NULL"))
 
@@ -285,6 +302,29 @@ def restore_photo_details(conn: sqlite3.Connection, photo_id: int, p: dict) -> N
             "UPDATE photo SET source = ?, source_id = ? WHERE id = ? AND source_id IS NULL "
             "AND NOT EXISTS (SELECT 1 FROM photo WHERE source = ? AND source_id = ?)",
             (p.get("source"), p["source_id"], photo_id, p.get("source"), p["source_id"]),
+        )
+
+
+def restore_sound_details(conn: sqlite3.Connection, sound_id: int, s: dict) -> None:
+    """Give a recording brought back from an export its id, name, date and origin."""
+    if s.get("recorded_at"):
+        conn.execute(
+            "UPDATE sound SET recorded_at = ?, recorded_source = ? WHERE id = ?",
+            (s["recorded_at"], s.get("recorded_source") or "manual", sound_id),
+        )
+    conn.execute(
+        "UPDATE sound SET original_name = COALESCE(?, original_name) WHERE id = ?",
+        (s.get("original_name"), sound_id),
+    )
+    conn.execute(
+        "UPDATE sound SET uuid = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM sound WHERE uuid = ?)",
+        (s["uuid"], sound_id, s["uuid"]),
+    )
+    if s.get("source") and s.get("source_id"):
+        conn.execute(
+            "UPDATE sound SET source = ?, source_id = ? WHERE id = ? AND source_id IS NULL "
+            "AND NOT EXISTS (SELECT 1 FROM sound WHERE source = ? AND source_id = ?)",
+            (s["source"], s["source_id"], sound_id, s["source"], s["source_id"]),
         )
 
 

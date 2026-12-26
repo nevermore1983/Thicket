@@ -6,8 +6,8 @@ A database can't be swapped while it's open, so restoring has two halves:
    leaves a note in the data folder saying which backup to restore.
 2. `apply_pending_restore()` (when Thicket next starts, before anything opens the
    database): makes a safety copy of the current data, puts the backup in place,
-   brings back any photo files the library is missing from the backup's photo
-   mirror, and removes the note. If anything goes wrong, the current data stays.
+   brings back any photo files and recordings the library is missing from the
+   backup's copies, and removes the note. If anything goes wrong, the current data stays.
 """
 
 from __future__ import annotations
@@ -50,6 +50,7 @@ class RestoreOutcome:
     message: str
     created: datetime | None = None  # when the restored backup was made
     photos_copied: int = 0
+    sounds_copied: int = 0
     safety_copy: Path | None = None
 
 
@@ -209,14 +210,21 @@ def apply_pending_restore(paths: DataPaths) -> RestoreOutcome | None:
         )
         log.exception("Restore failed")
         return RestoreOutcome(False, message)
-    copied = _bring_back_photos(paths, backup.parent.parent / "photos")
+    copied = bring_back_files(paths, backup.parent.parent)
+    photos = sum(rel.startswith("photos/") for rel in copied)
     info = describe(backup)
-    log.info("Restored %s (%d photo files brought back)", backup, copied)
+    log.info(
+        "Restored %s (%d photo files and %d recordings brought back)",
+        backup,
+        photos,
+        len(copied) - photos,
+    )
     return RestoreOutcome(
         True,
         "Backup restored",
         created=info.created,
-        photos_copied=copied,
+        photos_copied=photos,
+        sounds_copied=len(copied) - photos,
         safety_copy=safety,
     )
 
@@ -252,24 +260,14 @@ def _safety_copy(paths: DataPaths) -> Path | None:
     return dest
 
 
-def _bring_back_photos(paths: DataPaths, mirror: Path) -> int:
-    """Copy photo files the restored data needs, and the library lacks, from the mirror."""
-    conn = snapshot.open_read_only(paths.database)
-    try:
-        rels = [
-            r[0]
-            for r in conn.execute(
-                "SELECT rel_path FROM photo UNION SELECT raw_rel_path FROM photo WHERE raw_rel_path IS NOT NULL"
-            )
-        ]
-    finally:
-        conn.close()
-    copied = 0
-    for rel in rels:
-        dest = paths.root / rel
-        source = mirror / rel.removeprefix("photos/")
-        if dest.exists() or not source.exists() or ".." in Path(rel).parts:
+def bring_back_files(paths: DataPaths, backup_folder: Path) -> list[str]:
+    """Copy the photo files and recordings that the data needs, and the library lacks, back
+    from a backup folder. Returns the library paths of those that came back."""
+    copied = []
+    for rel in sorted(snapshot.library_paths(paths.database)):
+        dest, source = paths.root / rel, backup_folder / rel
+        if ".." in Path(rel).parts or dest.exists() or not source.exists():
             continue
         copy_atomically(source, dest)
-        copied += 1
+        copied.append(rel)
     return copied

@@ -10,7 +10,6 @@ photo's "RAW original"; on its own, it's shown by rendering it with LibRaw (rawp
 
 from __future__ import annotations
 
-import hashlib
 import io
 import logging
 from collections.abc import Callable, Iterable
@@ -24,7 +23,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from wildlife.config.paths import DataPaths
 from wildlife.data.db import Database
-from wildlife.data.files import copy_atomically, write_atomically
+from wildlife.data.files import (
+    copy_atomically,
+    file_sha256,
+    put_back_missing,
+    write_atomically,
+)
 from wildlife.data.repositories import photos as repo
 from wildlife.domain.errors import NotFoundError, PhotoError
 from wildlife.domain.filters import SightingFilter
@@ -215,14 +219,6 @@ def _open_raw(path: Path, max_size: int | None) -> Image.Image:
         half = bool(max_size and max(raw.sizes.width, raw.sizes.height) / 2 >= max_size)
         rgb = raw.postprocess(use_camera_wb=True, half_size=half, output_bps=8)
     return Image.fromarray(rgb)
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def expand(paths: Iterable[Path]) -> tuple[list[Path], int]:
@@ -564,22 +560,7 @@ class PhotoService:
         exactly the right size are read, so a big folder is still quick."""
         with self._db.connection() as conn:
             files = repo.library_files(conn)
-        wanted: dict[str, tuple[Path, int]] = {  # sha256 -> (where it belongs, size)
-            sha: (self._paths.root / rel, size)
-            for sha, rel, size in files
-            if not (self._paths.root / rel).exists()
-        }
-        sizes = {size for _, size in wanted.values()}
-        candidates = [f for f in folder.rglob("*") if f.is_file() and f.stat().st_size in sizes]
-        found = 0
-        for i, candidate in enumerate(candidates):
-            progress(i, len(candidates))
-            target = wanted.get(file_sha256(candidate))
-            if target is None or target[0].exists():
-                continue
-            copy_atomically(candidate, target[0])
-            found += 1
-        progress(len(candidates), len(candidates))
+        found = put_back_missing(files, self._paths.root, folder, progress)
         if found:
             log.info("Found %d missing photo files in %s", found, folder)
             self._events.publish(TOPIC, ())

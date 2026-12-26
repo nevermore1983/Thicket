@@ -40,6 +40,10 @@ class PhotoError(WildlifeError):
     """A photo file is missing, unreadable or unsupported."""
 
 
+class SoundError(WildlifeError):
+    """A sound recording is missing, unreadable, unsupported or too big."""
+
+
 class ImportFileError(WildlifeError):
     """An import file is malformed. `problems` lists row-level issues."""
 

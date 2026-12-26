@@ -1,4 +1,4 @@
-"""Importing Thicket's own export (the .json, or the .zip with photos).
+"""Importing Thicket's own export (the .json, or the .zip with photos and recordings).
 
 This is how records move between libraries or PCs, or come back from an export.
 Everything is matched by its permanent id (uuid), so importing the same export twice
@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -25,17 +26,19 @@ from wildlife.data.repositories import exchange as repo
 from wildlife.data.repositories import imports as imports_repo
 from wildlife.data.repositories import photos as photos_repo
 from wildlife.data.repositories import sightings as sightings_repo
+from wildlife.data.repositories import sounds as sounds_repo
 from wildlife.domain.errors import ImportFileError
 from wildlife.services.events import EventHub
 from wildlife.services.export import FORMAT_NAME, FORMAT_VERSION
 from wildlife.services.photos import PhotoService
 from wildlife.services.sightings import Undo
+from wildlife.services.sounds import SoundService
 
 log = logging.getLogger(__name__)
 SOURCE = "wildlife"
 JSON_NAME = "wildlife-export.json"
 MAX_JSON = 1024 * 1024 * 1024  # 1 GB of text is far beyond any real export
-MAX_PHOTO = 500 * 1024 * 1024
+MAX_FILE = 500 * 1024 * 1024  # one photo or recording
 _SAFE = re.compile(r"[^A-Za-z0-9 ._()-]+")
 
 
@@ -51,6 +54,8 @@ class WildlifePlan:
     new_species: list[str] = field(default_factory=list)
     photos_to_add: int = 0
     photos_missing: int = 0
+    sounds_to_add: int = 0
+    sounds_missing: int = 0
 
     @property
     def file_name(self) -> str:
@@ -66,6 +71,8 @@ class WildlifePlan:
             parts.append(f"{self.new_outings:,} new outings")
         if self.photos_to_add:
             parts.append(f"{self.photos_to_add:,} photos")
+        if self.sounds_to_add:
+            parts.append(f"{self.sounds_to_add:,} recordings")
         return " · ".join(parts)
 
 
@@ -77,6 +84,7 @@ class WildlifeImportResult:
     outings: list[int] = field(default_factory=list)
     species: list[int] = field(default_factory=list)
     photos: list[int] = field(default_factory=list)  # newly brought into the library
+    sounds: list[int] = field(default_factory=list)  # the same, for recordings
     noted: list[int] = field(default_factory=list)  # species given notes by this import
     skipped: list[str] = field(default_factory=list)  # what couldn't be imported, and why
     undo: Undo | None = None
@@ -85,6 +93,8 @@ class WildlifeImportResult:
         parts = [f"{len(self.added):,} added"]
         if self.photos:
             parts.append(f"{len(self.photos):,} photos")
+        if self.sounds:
+            parts.append(f"{len(self.sounds):,} recordings")
         if self.noted:
             parts.append(f"{len(self.noted):,} species notes")
         if self.skipped:
@@ -119,7 +129,7 @@ def read_export(path: Path) -> tuple[dict, bool]:
         raise ImportFileError(
             "This export was made by a newer version of Thicket. Please update Thicket first."
         )
-    for key in ("taxa", "places", "outings", "photos", "sightings"):
+    for key in ("taxa", "places", "outings", "photos", "sounds", "sightings"):
         if not isinstance(data.get(key, []), list):
             raise ImportFileError("This export is damaged (its records are unreadable).")
     return data, archive
@@ -132,8 +142,10 @@ class WildlifeImporter:
         db: Database,
         events: EventHub,
         photos: PhotoService,
+        sounds: SoundService,
     ) -> None:
-        self._paths, self._db, self._events, self._photos = paths, db, events, photos
+        self._paths, self._db, self._events = paths, db, events
+        self._photos, self._sounds = photos, sounds
 
     # ---- step 1: what would happen -----------------------------------------------------
     def preview(self, path: Path) -> WildlifePlan:
@@ -174,6 +186,17 @@ class WildlifeImporter:
                     plan.photos_to_add += 1
                 else:
                     plan.photos_missing += 1
+            wanted = {u for s in new for u in s.get("sounds", [])}
+            recordings = repo.ids_by_uuid(conn, "sound")
+            for r in data.get("sounds", []):
+                if r.get("uuid") not in wanted:
+                    continue
+                if r["uuid"] in recordings or sounds_repo.by_sha(conn, r.get("sha256")):
+                    continue
+                if archive and r.get("file"):
+                    plan.sounds_to_add += 1
+                else:
+                    plan.sounds_missing += 1
         return plan
 
     # ---- step 2: import ----------------------------------------------------------------
@@ -182,6 +205,7 @@ class WildlifeImporter:
     ) -> WildlifeImportResult:
         data = plan.data
         links: list[tuple[int, list[str]]] = []
+        sound_links: list[tuple[int, list[str]]] = []
         with self._db.transaction() as conn:
             batch = imports_repo.new_batch(conn, SOURCE, plan.file_name)
             result = WildlifeImportResult(batch)
@@ -207,6 +231,8 @@ class WildlifeImporter:
                 result.added.append(sid)
                 if s.get("photos"):
                     links.append((sid, list(s["photos"])))
+                if s.get("sounds"):
+                    sound_links.append((sid, list(s["sounds"])))
             for note in data.get("species_notes", []):
                 try:
                     noted = taxa(note.get("taxon") or {})
@@ -218,6 +244,7 @@ class WildlifeImporter:
                     continue
             imports_repo.finish_batch(conn, batch, len(result.added), 0, len(result.skipped))
         self._bring_photos(plan, links, result, progress)
+        self._bring_sounds(plan, sound_links, result, progress)
         log.info("Thicket import %s: %s", plan.file_name, result.describe())
         self._events.publish("places", tuple(result.places))
         self._events.publish("outings", tuple(result.outings))
@@ -328,13 +355,10 @@ class WildlifeImporter:
             info = archive.getinfo(member) if member else None
         except KeyError:
             info = None
-        if info is None or info.file_size > MAX_PHOTO:
+        if info is None or info.file_size > MAX_FILE:
             result.skipped.append(f"Photo {p.get('original_name')}: not in the archive")
             return None
-        # Our own file name (never a path from the archive), keeping the original's name
-        name = _SAFE.sub("", Path(p.get("original_name") or "photo").name)[:100] or "photo"
-        suffix = Path(member).suffix.lower()
-        target = tmp / (name if name.lower().endswith(suffix) else name + suffix)
+        name, target = _safe_target(tmp, p, member, "photo")
         target.write_bytes(archive.read(info))
         summary = self._photos.import_files([target])
         if not summary.photos:
@@ -356,6 +380,70 @@ class WildlifeImporter:
             result.photos.append(photo.id)
         return photo.id
 
+    def _bring_sounds(self, plan, links, result, progress) -> None:
+        """The same for recordings: attach each new sighting's, copied in if need be."""
+        if not links:
+            return
+        details = {s["uuid"]: s for s in plan.data.get("sounds", []) if s.get("uuid")}
+        total, done = sum(len(u) for _, u in links), 0
+        with self._db.connection() as conn:
+            by_uuid = repo.ids_by_uuid(conn, "sound")
+        archive = zipfile.ZipFile(plan.path) if plan.is_archive else None
+        try:
+            with tempfile.TemporaryDirectory(dir=self._paths.root, prefix="import-") as tmp:
+                for sighting_id, uuids in links:
+                    attach = []
+                    for u in uuids:
+                        progress(done, total)
+                        done += 1
+                        s = details.get(u)
+                        if s is None:
+                            continue
+                        with self._db.connection() as conn:
+                            known = sounds_repo.by_sha(conn, s.get("sha256"))
+                        sid = by_uuid.get(u) or (known.id if known else None)
+                        if sid is None and archive is not None:
+                            sid = self._sound_from_archive(archive, s, Path(tmp), result)
+                        if sid is not None:
+                            by_uuid[u] = sid
+                            attach.append(sid)
+                    if attach:
+                        with self._db.transaction() as conn:
+                            sounds_repo.attach(conn, sighting_id, attach)
+        finally:
+            if archive is not None:
+                archive.close()
+        progress(total, total)
+        if result.sounds:
+            self._events.publish("sounds", tuple(result.sounds))
+
+    def _sound_from_archive(self, archive, s: dict, tmp: Path, result) -> int | None:
+        member = s.get("file")
+        try:
+            info = archive.getinfo(member) if member else None
+        except KeyError:
+            info = None
+        if info is None or info.file_size > MAX_FILE:
+            result.skipped.append(f"Recording {s.get('original_name')}: not in the archive")
+            return None
+        name, target = _safe_target(tmp, s, member, "recording")
+        with archive.open(info) as source, target.open("wb") as copy:  # can be 500 MB
+            shutil.copyfileobj(source, copy, 1 << 20)
+        summary = self._sounds.add_files([target])
+        target.unlink(missing_ok=True)
+        if not summary.sounds:
+            result.skipped.append(f"Recording {name}: couldn't be read")
+            return None
+        sound = summary.sounds[0]
+        if summary.added:
+            try:
+                with self._db.transaction() as conn:
+                    repo.restore_sound_details(conn, sound.id, s)
+            except sqlite3.IntegrityError as exc:  # an export someone has edited
+                log.warning("Details of recording %s left out: %s", name, exc)
+            result.sounds.append(sound.id)
+        return sound.id
+
     def _undo(self, result: WildlifeImportResult) -> None:
         with self._db.transaction() as conn:
             photo_ids = sightings_repo.photo_ids(conn, result.added)
@@ -367,7 +455,7 @@ class WildlifeImporter:
             orphans = [p.id for p in photos_repo.unlinked(conn, photo_ids)]
             photos_repo.soft_delete(conn, orphans)
             imports_repo.delete_batch(conn, result.batch_id)
-        for topic in ("sightings", "places", "outings", "photos"):
+        for topic in ("sightings", "places", "outings", "photos", "sounds"):
             self._events.publish(topic, ())
 
 
@@ -381,6 +469,14 @@ def _checklist_outing(o: dict, checklists: dict[tuple[str, str], tuple[int, bool
     it isn't in the recycle bin. None for an outing you made yourself."""
     outing_id, deleted = checklists.get((o.get("source"), o.get("source_id")), (None, True))
     return None if deleted else outing_id
+
+
+def _safe_target(tmp: Path, details: dict, member: str, fallback: str) -> tuple[str, Path]:
+    """(name to show, where to put it): a file name of our own for a file in an archive,
+    never a path from the archive, keeping the original's name."""
+    name = _SAFE.sub("", Path(details.get("original_name") or fallback).name)[:100] or fallback
+    suffix = Path(member).suffix.lower()
+    return name, tmp / (name if name.lower().endswith(suffix) else name + suffix)
 
 
 def _why(exc: Exception) -> str:

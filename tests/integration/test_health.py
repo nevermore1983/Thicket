@@ -40,9 +40,9 @@ def test_missing_photos_come_back_from_the_backup(ctx, tmp_path):
     (ctx.paths.root / photo.rel_path).unlink()
     report = ctx.health.check()
     missing = titles(report)["1 photo file is missing"]
-    assert report.worst == PROBLEM and missing.action == "restore_photos"
+    assert report.worst == PROBLEM and missing.action == "restore_files"
     assert missing.items == (photo.rel_path,)
-    assert ctx.health.bring_back_photos() == 1
+    assert ctx.health.bring_back_files() == 1
     assert "Every photo file is in place (1)" in titles(ctx.health.check())
 
 

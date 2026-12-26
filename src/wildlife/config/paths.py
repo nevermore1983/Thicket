@@ -34,6 +34,10 @@ class DataPaths:
         return self.root / "photos"
 
     @property
+    def sounds(self) -> Path:
+        return self.root / "sounds"
+
+    @property
     def thumbnails(self) -> Path:
         return self.root / "thumbnails"
 
@@ -60,6 +64,7 @@ class DataPaths:
         for folder in (
             self.root,
             self.photos,
+            self.sounds,
             self.thumbnails,
             self.maps,
             self.logs,

@@ -1,9 +1,9 @@
 """The health check: is everything where it should be?
 
-It looks at the data file, every photo file, the photo folder, the thumbnail cache,
-backups and the species list, and reports each in plain words, with a fix where
+It looks at the data file, every photo file and recording, their folders, the thumbnail
+cache, backups and the species list, and reports each in plain words, with a fix where
 Thicket can make one safely (e.g. bringing lost photo files back from the backup).
-It never deletes your photos: files it doesn't recognise are only reported.
+It never deletes your photos or recordings: files it doesn't recognise are only reported.
 """
 
 from __future__ import annotations
@@ -14,9 +14,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from wildlife.config.paths import DataPaths
+from wildlife.data import restore
 from wildlife.data.db import Database
-from wildlife.data.files import copy_atomically, is_stale_part, remove_stale_parts
+from wildlife.data.files import is_stale_part, remove_stale_parts
 from wildlife.data.repositories import photos as photos_repo
+from wildlife.data.repositories import sounds as sounds_repo
 from wildlife.services.backup import BackupService
 from wildlife.services.species_catalogue import SpeciesCatalogue
 
@@ -46,6 +48,48 @@ class HealthReport:
         return PROBLEM if PROBLEM in levels else WARNING if WARNING in levels else OK
 
 
+@dataclass(frozen=True, slots=True)
+class LibraryFile:
+    """A file the library should have."""
+
+    rel: str
+    name: str
+    size: int | None  # None: only that it's there is checked
+
+
+@dataclass(frozen=True, slots=True)
+class Kind:
+    """A kind of library file, and the words the report uses for it."""
+
+    one: str
+    many: str
+    folder: str  # in the data folder, and in the backup folder
+    folder_name: str
+    find: str  # the action that looks for missing ones in a folder
+    open_folder: str
+    adding: str  # how to add a file that isn't in the library
+
+
+PHOTOS = Kind(
+    "photo file",
+    "photo files",
+    "photos",
+    "photo folder",
+    "find_photos",
+    "open_photos_folder",
+    "To add them, import them from Photos › Import.",
+)
+SOUNDS = Kind(
+    "recording",
+    "recordings",
+    "sounds",
+    "recordings folder",
+    "find_sounds",
+    "open_sounds_folder",
+    "To keep one, add it to a sighting.",
+)
+
+
 def _n(n: int, one: str, many: str) -> str:
     """'1 photo file is' / '3 photo files are': counts that read naturally."""
     return f"{n:,} {one if n == 1 else many}"
@@ -72,6 +116,7 @@ class HealthService:
         report = HealthReport()
         report.findings.append(self._database())
         report.findings += self._photos(progress)
+        report.findings += self._sounds(progress)
         report.findings.append(self._thumbnails())
         report.findings += self._backups()
         report.findings.append(self._species_list())
@@ -99,77 +144,89 @@ class HealthService:
     def _photos(self, progress: Progress) -> list[Finding]:
         with self._db.connection() as conn:
             live = photos_repo.live(conn)
-            known = {
-                r[0]
-                for r in conn.execute(
-                    "SELECT rel_path FROM photo UNION SELECT raw_rel_path FROM photo "
-                    "WHERE raw_rel_path IS NOT NULL"
-                )
-            }
+            known = set(photos_repo.all_rel_paths(conn))
+        files = [LibraryFile(p.rel_path, p.original_name, p.file_size) for p in live]
+        files += [LibraryFile(p.raw_rel_path, "", None) for p in live if p.raw_rel_path]
+        found = self._library(PHOTOS, files, known, progress)
+        if not any(f.level == PROBLEM for f in found):
+            found.insert(0, Finding(OK, f"Every photo file is in place ({len(live):,})"))
+        return found
+
+    def _sounds(self, progress: Progress) -> list[Finding]:
+        """Nothing is said about recordings if there are none (nor files in their folder)."""
+        with self._db.connection() as conn:
+            live = sounds_repo.live(conn)
+            known = set(sounds_repo.all_rel_paths(conn))
+        files = [LibraryFile(s.rel_path, s.original_name, s.file_size) for s in live]
+        found = self._library(SOUNDS, files, known, progress)
+        if live and not any(f.level == PROBLEM for f in found):
+            found.insert(0, Finding(OK, f"Every recording is in place ({len(live):,})"))
+        return found
+
+    def _library(
+        self, kind: Kind, files: list[LibraryFile], known: set[str], progress: Progress
+    ) -> list[Finding]:
+        """What's wrong with the library's files of one kind: missing, changed, half-copied
+        or not known. `known` also has the recycle bin's files."""
         missing: list[str] = []
         changed: list[str] = []
-        for i, p in enumerate(live):
+        for i, f in enumerate(files):
             if i % 200 == 0:
-                progress(i, len(live))
-            path = self._paths.root / p.rel_path
+                progress(i, len(files))
+            path = self._paths.root / f.rel
             if not path.exists():
-                missing.append(p.rel_path)
-            elif path.stat().st_size != p.file_size:
-                changed.append(p.original_name)
-            if p.raw_rel_path and not (self._paths.root / p.raw_rel_path).exists():
-                missing.append(p.raw_rel_path)
-        progress(len(live), len(live))
+                missing.append(f.rel)
+            elif f.size is not None and path.stat().st_size != f.size:
+                changed.append(f.name)
+        progress(len(files), len(files))
         out: list[Finding] = []
         if missing:
-            mirror = self._backup.folder() / "photos"
-            recoverable = sum(
-                1 for rel in missing if (mirror / rel.removeprefix("photos/")).exists()
-            )
+            backup = self._backup.folder()
+            recoverable = sum(1 for rel in missing if (backup / rel).exists())
             out.append(
                 Finding(
                     PROBLEM,
-                    f"{_n(len(missing), 'photo file is', 'photo files are')} missing",
+                    f"{_n(len(missing), f'{kind.one} is', f'{kind.many} are')} missing",
                     (
                         f"{recoverable:,} of them are in your backup and can be brought back."
                         if recoverable
                         else "They aren't in your backup either. If you moved them, put them "
-                        "back in Thicket's photo folder."
+                        f"back in Thicket's {kind.folder_name}."
                     ),
-                    "restore_photos" if recoverable else "find_photos",
+                    "restore_files" if recoverable else kind.find,
                     "Bring back from backup" if recoverable else "Look in a folder…",
                     tuple(missing[:20]),
                 )
             )
-        else:
-            out.append(Finding(OK, f"Every photo file is in place ({len(live):,})"))
         if changed:
             out.append(
                 Finding(
                     WARNING,
-                    f"{_n(len(changed), 'photo file was', 'photo files were')} changed outside Thicket",
-                    "Another program saved over them. Thicket still shows them; the "
+                    f"{_n(len(changed), f'{kind.one} was', f'{kind.many} were')} changed outside "
+                    "Thicket",
+                    "Another program saved over them. Thicket still uses them; the "
                     "backup keeps the version you imported.",
                     items=tuple(changed[:20]),
                 )
             )
         partial, unknown = [], []
-        if self._paths.photos.exists():
-            for f in self._paths.photos.rglob("*"):
-                if not f.is_file():
-                    continue
-                rel = f.relative_to(self._paths.root).as_posix()
-                if f.suffix == ".part":
-                    if is_stale_part(f):  # a recent one is a copy still running
-                        partial.append(rel)
-                elif rel not in known:
-                    unknown.append(rel)
+        for f in (self._paths.root / kind.folder).rglob("*"):
+            if not f.is_file():
+                continue
+            rel = f.relative_to(self._paths.root).as_posix()
+            if f.suffix == ".part":
+                if is_stale_part(f):  # a recent one is a copy still running
+                    partial.append(rel)
+            elif rel not in known:
+                unknown.append(rel)
         if partial:
             out.append(
                 Finding(
                     WARNING,
-                    f"{_n(len(partial), 'unfinished copy', 'unfinished copies')} in the photo folder",
-                    "Left by an import that was interrupted. They aren't photos in your "
-                    "library and can be removed.",
+                    f"{_n(len(partial), 'unfinished copy', 'unfinished copies')} in the "
+                    f"{kind.folder_name}",
+                    "Left by an import that was interrupted. They aren't in your library "
+                    "and can be removed.",
                     "remove_partial",
                     "Remove them",
                     tuple(partial[:20]),
@@ -179,10 +236,10 @@ class HealthService:
             out.append(
                 Finding(
                     WARNING,
-                    f"{_n(len(unknown), 'file', 'files')} in the photo folder "
+                    f"{_n(len(unknown), 'file', 'files')} in the {kind.folder_name} "
                     f"{'isn' if len(unknown) == 1 else 'aren'}'t in your library",
-                    "Thicket leaves them alone. To add them, import them from Photos › Import.",
-                    "open_photos_folder",
+                    f"Thicket leaves them alone. {kind.adding}",
+                    kind.open_folder,
                     "Open folder",
                     tuple(unknown[:20]),
                 )
@@ -295,24 +352,17 @@ class HealthService:
         return Finding(OK, f"Species list {self._catalogue.installed_version()} installed")
 
     # ---- fixes ---------------------------------------------------------------------------
-    def bring_back_photos(self) -> int:
-        """Copy missing photo files back from the backup's photo mirror."""
-        mirror = self._backup.folder() / "photos"
-        with self._db.connection() as conn:
-            rels = photos_repo.all_rel_paths(conn)
-        copied = 0
-        for rel in rels:
-            dest = self._paths.root / rel
-            source = mirror / rel.removeprefix("photos/")
-            if dest.exists() or not source.exists():
-                continue
-            copy_atomically(source, dest)
-            copied += 1
-        log.info("Health check: brought back %d photo files from the backup", copied)
+    def bring_back_files(self) -> int:
+        """Copy missing photo files and recordings back from the backup folder."""
+        copied = len(restore.bring_back_files(self._paths, self._backup.folder()))
+        log.info("Health check: brought back %d files from the backup", copied)
         return copied
 
     def remove_partial(self) -> int:
-        return remove_stale_parts(self._paths.photos, recursive=True)
+        return sum(
+            remove_stale_parts(folder, recursive=True)
+            for folder in (self._paths.photos, self._paths.sounds)
+        )
 
     def clear_thumbnails(self) -> int:
         removed = 0

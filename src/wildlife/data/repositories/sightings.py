@@ -9,6 +9,7 @@ from typing import Any
 
 from wildlife.data import sql_filters
 from wildlife.data.repositories import NOW
+from wildlife.data.repositories import sounds as sounds_repo
 from wildlife.data.repositories.taxa import NAMES_LANGUAGE
 from wildlife.domain.codes import (
     CountQualifier,
@@ -178,7 +179,12 @@ def restore(conn: sqlite3.Connection, ids: list[int]) -> None:
 
 
 def hard_delete(conn: sqlite3.Connection, ids: list[int]) -> None:
+    """Delete sightings for good. Their photos stay, unattached: the caller decides about
+    those (the Inbox, or the recycle bin). Recordings have no Inbox, so any that no other
+    sighting uses go to the recycle bin here."""
+    sound_ids = sounds_repo.ids_on(conn, ids)
     conn.executemany("DELETE FROM sighting WHERE id = ?", [(i,) for i in ids])
+    sounds_repo.soft_delete(conn, sounds_repo.unlinked(conn, sound_ids))
 
 
 def deleted_before(conn: sqlite3.Connection, cutoff_iso: str) -> list[int]:

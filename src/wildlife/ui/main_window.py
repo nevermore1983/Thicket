@@ -375,11 +375,11 @@ class MainWindow(PanelActions, QMainWindow):
     def show_restore_outcome(self, outcome) -> None:
         if outcome.ok:
             when = outcome.created.astimezone()
-            extra = (
-                f" · {outcome.photos_copied:,} photo files brought back"
-                if outcome.photos_copied
-                else ""
+            files = (
+                (outcome.photos_copied, "photo files"),
+                (outcome.sounds_copied, "recordings"),
             )
+            extra = "".join(f" · {n:,} {what} brought back" for n, what in files if n)
             self._toast(
                 f"Backup from {when:%d %b %Y at %H:%M} restored{extra}. "
                 "Your previous data is in the safety-copies folder.",

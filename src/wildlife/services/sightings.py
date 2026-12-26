@@ -12,6 +12,7 @@ from wildlife.data.repositories import outings as outings_repo
 from wildlife.data.repositories import photos as photos_repo
 from wildlife.data.repositories import places as places_repo
 from wildlife.data.repositories import sightings as repo
+from wildlife.data.repositories import sounds as sounds_repo
 from wildlife.data.repositories import taxa as taxa_repo
 from wildlife.domain.errors import NotFoundError, ValidationError
 from wildlife.domain.filters import SightingFilter
@@ -206,11 +207,14 @@ class SightingService:
         with self._db.transaction() as conn:
             ids = repo.deleted_before(conn, cutoff)
             photo_ids = repo.photo_ids(conn, ids)
+            sound_ids = sounds_repo.ids_on(conn, ids)
             repo.hard_delete(conn, ids)
-            # Their photos were in the bin with them. Any that no other sighting uses are
-            # marked deleted as of the cutoff, so the photo purge that follows removes them.
+            # Their photos and recordings were in the bin with them. Any that no other
+            # sighting uses are marked deleted as of the cutoff, so the purges that follow
+            # remove them.
             orphans = [p.id for p in photos_repo.unlinked(conn, photo_ids)]
             photos_repo.mark_deleted(conn, orphans, cutoff)
+            sounds_repo.mark_deleted(conn, sounds_repo.unlinked(conn, sound_ids), cutoff)
         if ids:
             log.info("Recycle bin: removed %d sightings and %d photos", len(ids), len(orphans))
             self._events.publish(TOPIC, tuple(ids))

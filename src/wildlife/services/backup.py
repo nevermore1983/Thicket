@@ -1,8 +1,8 @@
 """Automatic, verified backups.
 
 Each backup is a consistent snapshot of the database (SQLite's backup API) plus
-a mirror of the photo library. Photos never change once stored, so the mirror
-only ever copies new files. Snapshots are kept on a rotating schedule:
+a mirror of the photo library and the sound recordings. Neither ever changes once
+stored, so the mirror only ever copies new files. Snapshots are kept on a rotating schedule:
 the newest per day for 7 days, per week for 4 weeks, per month for 12 months,
 plus every manual backup.
 
@@ -32,6 +32,7 @@ from wildlife.data.db import Database
 from wildlife.data.files import copy_atomically, remove_stale_parts, write_atomically
 from wildlife.data.migrate import current_version
 from wildlife.data.repositories import photos as photos_repo
+from wildlife.data.repositories import sounds as sounds_repo
 from wildlife.data.repositories import taxa as meta_repo
 from wildlife.domain.errors import BackupError
 from wildlife.services.events import EventHub
@@ -42,7 +43,8 @@ KEEP_DAILY, KEEP_WEEKLY, KEEP_MONTHLY = 7, 4, 12
 # "2026-10-11_093012_auto.db", or "2026-10-11_093012-2_manual.db" for a second one that
 # second. Any other .db file in the folder isn't one of Thicket's backups: left alone.
 SNAPSHOT_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?_[a-z]+$")
-# A photo in the library (and its backup copy) is named by its content hash
+# A photo or recording in the library (and its backup copy) is named by its content hash
+LIBRARY_FOLDERS = ("photos", "sounds")
 LIBRARY_FILE = re.compile(r"^[0-9a-f]{64}\.[a-z0-9]+$")
 # Safety copies, in the data folder's safety-copies: the data as it was before an upgrade
 # changed it ("2026-12-05_101500_before-upgrade-v9-to-v10.db") or a restore replaced it
@@ -103,7 +105,7 @@ class BackupService:
         events.subscribe(self._on_change)
 
     def _on_change(self, event) -> None:
-        if event.topic in ("sightings", "places", "photos", "taxa"):
+        if event.topic in ("sightings", "places", "photos", "sounds", "taxa"):
             self._changed_since_backup = True
 
     # ---- where ---------------------------------------------------------------
@@ -185,9 +187,11 @@ class BackupService:
             with self._db.connection() as conn:
                 snapshot.take_snapshot(conn, whole)
                 schema = current_version(conn)
-                rel_paths = photos_repo.all_rel_paths(conn)
+                photos = photos_repo.all_rel_paths(conn)
+                sounds = sounds_repo.all_rel_paths(conn)
             target, check, species = self._keep(root, name, whole, when)
-            copied = self._mirror_photos(root / "photos", rel_paths)
+            copied = self._mirror(root, photos)
+            recordings = self._mirror(root, sounds)
             manifest = {
                 "app_version": __version__,
                 "schema_version": schema,
@@ -195,7 +199,8 @@ class BackupService:
                 "kind": kind,
                 "integrity": check.integrity,
                 "counts": check.counts,
-                "photos_in_library": len(rel_paths),
+                "photos_in_library": len(photos),
+                "sounds_in_library": len(sounds),
                 "species": species,  # its species copy (None: a whole backup)
                 "whole": species is None,
             }
@@ -205,7 +210,7 @@ class BackupService:
             self._rotate(root / "snapshots")
             self._slim_older_whole(root)
             self._prune_species(root)
-            self._prune_mirror(root, rel_paths)
+            self._prune_mirror(root, [*photos, *sounds])
         except BackupError as exc:
             self._record(
                 BackupResult(
@@ -251,10 +256,11 @@ class BackupService:
             "Backed up and verified",
         )
         log.info(
-            "Backup %s: %s sightings, %s new photos, %.2f s",
+            "Backup %s: %s sightings, %s new photos, %s new recordings, %.2f s",
             name,
             result.sightings,
             copied,
+            recordings,
             result.seconds,
         )
         return self._record(result)
@@ -300,11 +306,12 @@ class BackupService:
         self._events.publish("backup")
         return result
 
-    def _mirror_photos(self, mirror: Path, rel_paths: list[str]) -> int:
+    def _mirror(self, root: Path, rel_paths: list[str]) -> int:
+        """Copy library files the backup folder hasn't got yet, to the same place in it
+        ('photos/2026/05/<hash>.jpg'). Returns how many were new."""
         copied = 0
         for rel in rel_paths:
-            source = self._paths.root / rel
-            dest = mirror / rel.removeprefix("photos/")
+            source, dest = self._paths.root / rel, root / rel
             if dest.exists() or not source.exists():
                 continue
             copy_atomically(source, dest)
@@ -312,28 +319,29 @@ class BackupService:
         return copied
 
     def _prune_mirror(self, root: Path, current: list[str]) -> int:
-        """Remove photo copies from the backup that nothing needs any more: not your
-        library, and not any backup still kept (so each one restores with all its
-        photos). If any kept backup can't be read, nothing is removed this time."""
+        """Remove photo and recording copies from the backup that nothing needs any more:
+        not your library, and not any backup still kept (so each one restores with all
+        its files). If any kept backup can't be read, nothing is removed this time."""
         needed = set(current)
         try:
             for snap in _snapshots_in(root / "snapshots"):
-                needed |= snapshot.photo_paths(snap)
+                needed |= snapshot.library_paths(snap)
         except sqlite3.Error as exc:
-            log.warning("Backup photo tidy-up skipped (a backup couldn't be read): %s", exc)
+            log.warning("Backup file tidy-up skipped (a backup couldn't be read): %s", exc)
             return 0
-        mirror, removed = root / "photos", 0
-        for f in mirror.rglob("*") if mirror.exists() else []:
+        removed = 0
+        copies = [f for name in LIBRARY_FOLDERS for f in (root / name).rglob("*")]
+        for f in copies:
             if not (f.is_file() and LIBRARY_FILE.match(f.name)):
-                continue  # only Thicket's own photo copies are ever removed
-            if "photos/" + f.relative_to(mirror).as_posix() not in needed:
+                continue  # only Thicket's own copies are ever removed
+            if f.relative_to(root).as_posix() not in needed:
                 try:
                     f.unlink()
                     removed += 1
                 except OSError as exc:
                     log.info("Left backup copy %s: %s", f.name, exc)
         if removed:
-            log.info("Backup: removed %d photo copies no kept backup needs", removed)
+            log.info("Backup: removed %d file copies no kept backup needs", removed)
         return removed
 
     def _rotate(self, folder: Path) -> None:
@@ -367,7 +375,8 @@ class BackupService:
                 snapshot.remove(snap)
         remove_stale_parts(folder)  # snapshots interrupted before they finished
         remove_stale_parts(folder.parent / "species")
-        remove_stale_parts(folder.parent / "photos", recursive=True)
+        for name in LIBRARY_FOLDERS:
+            remove_stale_parts(folder.parent / name, recursive=True)
         remove_stale_parts(self._paths.backup_work)
 
     def slim_old_backups(self) -> SlimResult:

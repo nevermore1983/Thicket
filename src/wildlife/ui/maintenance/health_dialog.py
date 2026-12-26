@@ -199,13 +199,19 @@ class HealthDialog(QDialog):
 
     def _fix(self, action: str) -> None:
         health = self.ctx.health
-        if action == "restore_photos":
-            self._run_fix(health.bring_back_photos, "photo files brought back")
+        if action == "restore_files":
+            self._run_fix(health.bring_back_files, "files brought back")
         elif action == "find_photos":
             folder = QFileDialog.getExistingDirectory(self, "Where might the photos be?")
             if folder:
                 self._run_fix(
                     lambda: self.ctx.photos.find_in_folder(Path(folder)), "photo files found"
+                )
+        elif action == "find_sounds":
+            folder = QFileDialog.getExistingDirectory(self, "Where might the recordings be?")
+            if folder:
+                self._run_fix(
+                    lambda: self.ctx.sounds.find_in_folder(Path(folder)), "recordings found"
                 )
         elif action == "remove_partial":
             self._run_fix(health.remove_partial, "unfinished copies removed")
@@ -213,6 +219,8 @@ class HealthDialog(QDialog):
             self._run_fix(health.clear_thumbnails, "thumbnails cleared")
         elif action == "open_photos_folder":
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.ctx.paths.photos)))
+        elif action == "open_sounds_folder":
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.ctx.paths.sounds)))
         elif action == "backup_now":
             self.backup_requested.emit()
         elif action == "restore":

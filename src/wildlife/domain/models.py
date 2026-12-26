@@ -235,6 +235,22 @@ class Photo:
 
 
 @dataclass(frozen=True, slots=True)
+class Sound:
+    """A sound recording in the library."""
+
+    id: int
+    uuid: str
+    sha256: str
+    rel_path: str
+    original_name: str
+    file_size: int
+    duration_ms: int
+    recorded_at: str | None = None  # 'YYYY-MM-DD HH:MM:SS' local time, if it's known
+    recorded_source: str | None = None  # 'file', 'file_name' or 'manual'
+    sighting_ids: tuple[int, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True, slots=True)
 class OutingDraft:
     """A trip or visit: groups sightings and holds the weather. Only the date is required."""
 

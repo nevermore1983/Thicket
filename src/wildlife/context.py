@@ -32,6 +32,7 @@ from wildlife.services.places import PlaceService
 from wildlife.services.saved_filters import SavedFilters, SpeciesNotes
 from wildlife.services.settings import SettingsService
 from wildlife.services.sightings import SightingService
+from wildlife.services.sounds import SoundService
 from wildlife.services.species_catalogue import SpeciesCatalogue
 from wildlife.services.species_packs import SpeciesPacks
 from wildlife.services.spreadsheet_import import SpreadsheetImporter
@@ -106,6 +107,7 @@ class AppContext:
     places: PlaceService = field(init=False)
     outings: OutingService = field(init=False)
     photos: PhotoService = field(init=False)
+    sounds: SoundService = field(init=False)
     backup: BackupService = field(init=False)
     stats: StatsService = field(init=False)
     calendar: CalendarService = field(init=False)
@@ -129,6 +131,7 @@ class AppContext:
         self.places = PlaceService(self.db, self.events)
         self.outings = OutingService(self.db, self.events, self.settings)
         self.photos = PhotoService(self.paths, self.db, self.events, self.settings)
+        self.sounds = SoundService(self.paths, self.db, self.events, self.settings)
         self.backup = BackupService(self.paths, self.db, self.events, self.settings)
         self.stats = StatsService(self.db, self.settings)
         self.calendar = CalendarService(self.db, self.settings)
@@ -139,7 +142,9 @@ class AppContext:
         )
         self.ebird = EbirdImporter(self.paths, self.db, self.events, self.settings, self.photos)
         self.export = ExportService(self.paths, self.db, self.settings)
-        self.wildlife_import = WildlifeImporter(self.paths, self.db, self.events, self.photos)
+        self.wildlife_import = WildlifeImporter(
+            self.paths, self.db, self.events, self.photos, self.sounds
+        )
         self.health = HealthService(self.paths, self.db, self.backup, self.catalogue)
         self.import_history = ImportHistory(self.db, self.sightings, self.events)
         self.saved_filters = SavedFilters(self.db, self.events)

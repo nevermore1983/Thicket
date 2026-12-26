@@ -103,6 +103,7 @@ src/wildlife/
 │  └─ repositories/         one module per table group; functions take a connection
 │     ├─ sightings.py   taxa.py   categories.py   places.py
 │     ├─ outings.py     photos.py settings.py     stats.py (read-only aggregates)
+│     ├─ sounds.py
 │     └─ look_for.py    (read-only: the region's most recorded species, and yours)
 │
 ├─ services/
@@ -113,6 +114,7 @@ src/wildlife/
 │  ├─ search.py             global search (species, places, notes, outings, dates)
 │  ├─ stats.py              dashboard tiles, statistics page, life/year lists, species to look for
 │  ├─ photos.py             import (copy, hash, EXIF), attach/detach, rotate, health check
+│  ├─ sounds.py             sound recordings: import, dates, recycle bin (reads files through media/)
 │  ├─ thumbnails.py         generate/load thumbnail cache
 │  ├─ backup.py             snapshot, verify, rotate, photo mirror, restore
 │  ├─ exchange.py           export CSV/JSON/Darwin Core/GeoJSON/archive; CSV/JSON import
@@ -190,6 +192,7 @@ The full schema with comments is in [`0001_initial.sql`](../src/wildlife/data/mi
 | `sighting` | 20,000 | The records |
 | `photo` | 5,000 | Library files (one row per unique image) |
 | `sighting_photo` | ~4,700 | Which photos belong to which sightings |
+| `sound`, `sighting_sound` | (added in 1.22.0) | Sound recordings, and which sightings they belong to ([docs/43](43-sound-recordings-plan.md)) |
 | `setting` | a few | Only settings you changed |
 
 ### 4.2 Key decisions, and why
@@ -318,6 +321,7 @@ uv run --no-project --python 3.13 spikes/schema_check/check_schema.py
 WildLife\
 ├─ wildlife.db                      the database (+ -wal / -shm while open)
 ├─ photos\2026\10\<sha256>.jpg      originals, by date taken (import date if unknown)
+├─ sounds\2026\05\<sha256>.wav      recordings, by date recorded (date added if unknown)
 ├─ thumbnails\256\ab\<sha256>.webp  grid thumbnails   ┐ cache: safe to delete,
 ├─ thumbnails\1024\ab\<sha256>.webp viewer previews   ┘ rebuilt automatically
 └─ logs\wildlife.log (+ .1 … .5)    rotating logs, 1 MB each, UTF-8
