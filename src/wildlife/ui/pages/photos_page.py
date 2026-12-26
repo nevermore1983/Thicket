@@ -31,6 +31,7 @@ from wildlife.domain.dates import fmt_date
 from wildlife.domain.filters import SightingFilter
 from wildlife.domain.models import Photo
 from wildlife.domain.photo_groups import Encounter, group_encounters
+from wildlife.domain.sound_files import is_sound
 from wildlife.services.photos import ImportSummary
 from wildlife.ui.components.common import (
     Callout,
@@ -584,6 +585,8 @@ class PhotosPage(QWidget):
         message = summary.describe()
         if summary.failed:
             message += f" ({', '.join(name for name, _ in summary.failed[:3])}{'…' if len(summary.failed) > 3 else ''})"
+        if any(is_sound(name) for name, _ in summary.failed):
+            message += ". Recordings go on a sighting: add them in its form"
         self.toast.emit(message, None)
         if summary.imported:
             self.show_tab("inbox")

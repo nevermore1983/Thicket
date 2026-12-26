@@ -35,10 +35,12 @@ class FilterBar(QWidget):
         theme: ThemeManager,
         show_place: bool = True,
         show_date: bool = True,
+        show_sounds: bool = False,
     ) -> None:
         super().__init__()
         self.ctx, self.theme = ctx, theme
-        self.show_place, self.show_date = show_place, show_date
+        self.show_place, self.show_date, self.show_sounds = show_place, show_date, show_sounds
+        self._any_sounds = show_sounds and ctx.sounds.any()
         self.filter = SightingFilter()
         self._layout = FlowLayout(self, 8)  # chips wrap onto another line in a narrow page
         policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
@@ -52,6 +54,12 @@ class FilterBar(QWidget):
         self._rebuild()
         if emit:
             self.changed.emit(flt)
+
+    def refresh(self) -> None:
+        """The data changed: offer 'With recordings' once there are any."""
+        if self.show_sounds and self._any_sounds != self.ctx.sounds.any():
+            self._any_sounds = not self._any_sounds
+            self._rebuild()
 
     # ---- chips --------------------------------------------------------------
     def _chip(
@@ -117,6 +125,17 @@ class FilterBar(QWidget):
                     lambda: self.set_filter(f.with_(place_ids=frozenset())),
                 )
             )
+        if f.has_sounds or self._any_sounds:
+            chip = self._chip(
+                "With recordings" + ("  ✕" if f.has_sounds else ""),
+                f.has_sounds,
+                "mic",
+                lambda _: self.set_filter(f.with_(has_sounds=not f.has_sounds)),
+            )
+            chip.setToolTip(
+                "Remove this filter" if f.has_sounds else "Only sightings with a sound recording"
+            )
+            self._layout.addWidget(chip)
         if f.taxon_ids:
             names = [t.display_name for i in f.taxon_ids if (t := self.ctx.catalogue.get(i))]
             chip = self._chip(

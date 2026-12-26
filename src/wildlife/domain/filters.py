@@ -19,6 +19,7 @@ class SightingFilter:
     outing_id: int | None = None
     evidence: frozenset[Evidence] = field(default_factory=frozenset)
     has_photos: bool | None = None
+    has_sounds: bool = False  # only sightings with a recording
     needs_location: bool = False
     months: frozenset[int] = field(default_factory=frozenset)  # 1-12, any year (e.g. "in May")
     hours: frozenset[int] = field(default_factory=frozenset)  # 0-23, of the recorded time

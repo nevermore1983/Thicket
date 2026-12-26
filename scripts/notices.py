@@ -64,6 +64,10 @@ def _vendor_version(folder: Path, file: str | None = None) -> str:
     return vendor["files"][file]["version"] if file else vendor["version"]
 
 
+# The FFmpeg inside PySide6. tests/unit/test_notices.py asks the library itself and fails if
+# a newer PySide6 brings another version, or one under another licence.
+FFMPEG_VERSION = "9.0.2"
+
 # Python packages that end up in the app folder, by their distribution name.
 # (tests/unit/test_notices.py fails if a runtime dependency is missing from this list.)
 PYTHON_PACKAGES = {
@@ -130,6 +134,18 @@ def components() -> list[Component]:
             "https://download.qt.io/official_releases/qt/. Qt WebEngine contains Chromium; "
             "its third-party licences are listed at "
             "https://doc.qt.io/qt-6/qtwebengine-licensing.html.",
+        ),
+        Component(
+            "FFmpeg (part of Qt, for sound recordings)",
+            "LGPL-2.1-or-later",
+            "https://ffmpeg.org/",
+            lgpl,
+            FFMPEG_VERSION,
+            "Reads sound recordings. Used under the GNU LGPL version 3, as its licence allows. "
+            "Its libraries (avcodec, avformat, avutil, swresample and swscale) are separate "
+            "files in _internal, as built by the Qt Company, and can be replaced with "
+            "your own builds of the same version. Source: https://ffmpeg.org/releases/ and "
+            "https://download.qt.io/official_releases/qt/.",
         ),
         Component(
             "Pillow (with libjpeg-turbo, libpng, libwebp, zlib and others)",

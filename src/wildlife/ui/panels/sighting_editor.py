@@ -37,7 +37,7 @@ from wildlife.domain.codes import (
 )
 from wildlife.domain.counting import CountError, format_count, parse_count
 from wildlife.domain.errors import NotFoundError, ValidationError
-from wildlife.domain.models import Photo, Sighting, SightingDraft
+from wildlife.domain.models import Photo, Sighting, SightingDraft, Sound
 from wildlife.services.sightings import SaveResult
 from wildlife.ui.components.common import clear_layout
 from wildlife.ui.components.flow_layout import flow_box
@@ -48,18 +48,19 @@ from wildlife.ui.components.form_fields import (
     maybe_enum,
     normalise_time,
 )
-from wildlife.ui.components.photo_drop_zone import PhotoDropZone
+from wildlife.ui.components.photo_drop_zone import DropZone
 from wildlife.ui.components.side_panel import PanelView
 from wildlife.ui.components.species_picker import SpeciesPicker
 from wildlife.ui.panels.editor_location import EditorLocation
 from wildlife.ui.panels.editor_photos import EditorPhotos
+from wildlife.ui.panels.editor_sounds import EditorSounds
 from wildlife.ui.theme.icons import icon
 from wildlife.ui.theme.manager import ThemeManager
 
 log = logging.getLogger(__name__)
 
 
-class SightingEditor(EditorPhotos, EditorLocation, PanelView):
+class SightingEditor(EditorPhotos, EditorSounds, EditorLocation, PanelView):
     saved = Signal(object, bool)  # SaveResult, add another?
     cancelled = Signal()
 
@@ -89,6 +90,9 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         self._photos: list[Photo] = ctx.photos.for_sighting(existing.id) if existing else []
         self._photos_before = [p.id for p in self._photos]  # for Undo, and what was removed
         self._adding_photos = 0  # imports still running (Save waits for them)
+        self._sounds: list[Sound] = ctx.sounds.for_sighting(existing.id) if existing else []
+        self._sounds_before = [s.id for s in self._sounds]
+        self._adding_sounds = 0
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -202,6 +206,8 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         self.count.textEdited.connect(lambda _: (self._mark_dirty(), self._update_count_note()))
         self.evidence = combo([(e.label, e) for e in Evidence], draft.evidence)
         self.evidence.currentIndexChanged.connect(self._mark_dirty)
+        self._evidence_touched = existing is not None  # by you: a recording won't change it
+        self.evidence.activated.connect(self._evidence_chosen)
         self.f_count = Field("Count", self.count)
         self.f_evidence = Field("Evidence", self.evidence)
         row = QHBoxLayout()
@@ -211,7 +217,7 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         form.addLayout(row)
 
         # photos
-        self._photo_zone = PhotoDropZone(theme, self._add_photo_files, self._browse_photos)
+        self._photo_zone = DropZone(theme, self._add_photo_files, self._browse_photos)
         # thumbnails wrap onto new rows, so many photos never widen the panel
         self._photo_strip_box, self._photo_strip = flow_box(8)
         photos_box = QWidget()
@@ -222,6 +228,18 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         pv.addWidget(self._photo_strip_box)
         self.f_photos = Field("Photos", photos_box)
         form.addWidget(self.f_photos)
+
+        # recordings
+        self._sound_zone = DropZone(
+            theme, self._add_dropped_sounds, self._browse_sounds, "recording", "mic"
+        )
+        sounds_box = QWidget()
+        self._sound_rows = QVBoxLayout(sounds_box)
+        self._sound_rows.setContentsMargins(0, 0, 0, 0)
+        self._sound_rows.setSpacing(4)
+        self.f_sounds = Field("Recordings", sounds_box)
+        self.f_sounds.layout().insertWidget(1, self._sound_zone)
+        form.addWidget(self.f_sounds)
 
         # notes
         self.notes = QPlainTextEdit(draft.notes or "")
@@ -308,6 +326,7 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         self._update_location_note()
         self._update_count_note()
         self._refresh_photo_strip()
+        self._refresh_sounds()
         if photo_ids:
             with ctx.db.connection() as conn:
                 from wildlife.data.repositories import photos as photos_repo
@@ -318,9 +337,9 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
 
     # ---- PanelView ----------------------------------------------------------
     def on_shown(self) -> None:
-        QTimer.singleShot(
-            0, self.picker.focus if self.picker.taxon is None else self.count.setFocus
-        )
+        # `self`: not if the form has been closed meanwhile
+        focus = self.picker.focus if self.picker.taxon is None else self.count.setFocus
+        QTimer.singleShot(0, self, focus)
 
     def can_close(self) -> bool:
         if not self._dirty:
@@ -400,7 +419,7 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         self._mark_dirty()
         self.f_species.reset_note()
         if taxon is not None:
-            QTimer.singleShot(0, self.count.setFocus)
+            QTimer.singleShot(0, self, self.count.setFocus)
 
     def _check_time(self) -> None:
         """Say if the time can't be read; gently point out a time later than now today
@@ -447,6 +466,9 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         self.outing.setCurrentIndex(max(0, self.outing.findData(selected)))
         self.outing.blockSignals(False)
         self.f_outing.setVisible(self.outing.count() > 1)
+
+    def _evidence_chosen(self, _index: int) -> None:
+        self._evidence_touched = True
 
     def _outing_chosen(self, _index: int) -> None:
         self._outing_touched = True
@@ -525,6 +547,9 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
         if self._adding_photos:
             self.f_photos.set_note("Still adding photos… Save again in a moment.", "error")
             return None
+        if self._adding_sounds:
+            self.f_sounds.set_note("Still adding recordings… Save again in a moment.", "error")
+            return None
         for field in (self.f_species, self.f_date, self.f_time, self.f_place, self.f_notes):
             field.reset_note()
         self._update_location_note()
@@ -536,7 +561,7 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
             except ValidationError as exc:
                 errors = exc.fields
             else:
-                result = self._save_photos(result)
+                result = self._save_sounds(self._save_photos(result))
                 self._dirty = False
                 self._done = True  # this form has done its job (another save gets a new form)
                 self.saved.emit(result, another and self.existing is None)
@@ -578,5 +603,5 @@ class SightingEditor(EditorPhotos, EditorLocation, PanelView):
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         if obj is self.count and event.type() == QEvent.Type.FocusIn:
-            QTimer.singleShot(0, self.count.selectAll)  # typing replaces the default "1"
+            QTimer.singleShot(0, self, self.count.selectAll)  # typing replaces the default "1"
         return super().eventFilter(obj, event)

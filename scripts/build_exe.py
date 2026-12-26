@@ -43,7 +43,6 @@ EXCLUDE = [
     "PySide6.QtDataVisualization",
     "PySide6.QtGraphs",
     "PySide6.QtGraphsWidgets",
-    "PySide6.QtMultimedia",
     "PySide6.QtMultimediaWidgets",
     "PySide6.QtNfc",
     "PySide6.QtQuick3D",
@@ -155,7 +154,9 @@ def trim() -> int:
     """Remove files the app can't use. Returns bytes saved."""
     saved = 0
     qt = DIST / "_internal" / "PySide6"
-    for path in [qt / "qml", qt / "opengl32sw.dll"]:
+    # (Qt's older sound support through Windows couldn't play the test files: docs/43)
+    old_sound = qt / "plugins" / "multimedia" / "windowsmediaplugin.dll"
+    for path in [qt / "qml", qt / "opengl32sw.dll", old_sound]:
         if path.exists():
             saved += size_of(path)
             shutil.rmtree(path) if path.is_dir() else path.unlink()
@@ -194,6 +195,7 @@ def smoke_log_ok(returncode: int, log: str) -> tuple[bool, str]:
         and "Smoke test: SQLite" in log
         and "Smoke test: OpenSSL" in log
         and "Smoke test: world map tiles ok" in log
+        and "Smoke test: sound ok" in log
     )
     if "Smoke test: map ready" in log and "Smoke test OK" in log:
         return basics, "map drawn"

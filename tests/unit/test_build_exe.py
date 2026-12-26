@@ -4,6 +4,12 @@ import os
 import sys
 from pathlib import Path
 
+import PySide6
+import pytest
+
+from wildlife import media
+from wildlife.domain.errors import SoundError
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -69,6 +75,32 @@ def test_pyinstaller_looks_in_pythons_own_folder_first(monkeypatch):
     assert (build_exe.python_dlls() / SSL).is_file()
 
 
+@pytest.mark.parametrize("packaged", [False, True])
+def test_ffmpeg_is_found_beside_qt_or_one_folder_up(tmp_path, monkeypatch, packaged):
+    """PyInstaller moves FFmpeg out of PySide6's folder, to the one above."""
+    (tmp_path / "PySide6").mkdir()
+    folder = tmp_path if packaged else tmp_path / "PySide6"
+    for name in media.FFMPEG:
+        (folder / f"{name}-1.dll").touch()
+    asked = []
+
+    class Library:
+        av_log_set_level = staticmethod(lambda level: None)
+        av_log_get_level = staticmethod(lambda: media.PRINT_NOTHING)
+
+    monkeypatch.setattr(PySide6, "__file__", str(tmp_path / "PySide6" / "__init__.py"))
+    monkeypatch.setattr(media.ctypes, "CDLL", lambda path: asked.append(Path(path)) or Library())
+    media._load_quietly()
+    assert asked == [folder / f"{name}-1.dll" for name in media.FFMPEG]
+
+
+def test_without_ffmpeg_theres_no_sound_rather_than_a_risk(tmp_path, monkeypatch):
+    monkeypatch.setattr(PySide6, "__file__", str(tmp_path / "PySide6" / "__init__.py"))
+    with pytest.raises(SoundError) as problem:
+        media._load_quietly()
+    assert "missing or damaged" in problem.value.user_message
+
+
 def test_the_smoke_test_needs_the_sqlite_openssl_and_world_map_checks():
     log = "\n".join(
         [
@@ -77,6 +109,7 @@ def test_the_smoke_test_needs_the_sqlite_openssl_and_world_map_checks():
             "Smoke test: SQLite 3.55.0, page list ok",
             "Smoke test: OpenSSL 3.5.10 1 Dec 2026, as Python was built for",
             "Smoke test: world map tiles ok (the whole world in 18,822 bytes)",
+            "Smoke test: sound ok (1000 ms read, 11 formats, played to 50 ms)",
             "Smoke test: icon ok",
             "Smoke test: map ready",
             "Smoke test OK",
@@ -87,3 +120,5 @@ def test_the_smoke_test_needs_the_sqlite_openssl_and_world_map_checks():
     assert build_exe.smoke_log_ok(0, without_openssl)[0] is False
     without_world_map = log.replace("Smoke test: world map", "Something else")
     assert build_exe.smoke_log_ok(0, without_world_map)[0] is False
+    without_sound = log.replace("Smoke test: sound", "Something else")
+    assert build_exe.smoke_log_ok(0, without_sound)[0] is False

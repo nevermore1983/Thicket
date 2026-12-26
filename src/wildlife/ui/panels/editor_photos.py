@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import shiboken6
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 from wildlife.domain import geo
 from wildlife.domain.models import Photo
 from wildlife.domain.photo_groups import draft_from_photos
+from wildlife.domain.sound_files import is_sound
 from wildlife.services.photos import SUPPORTED, ImportSummary
 from wildlife.services.sightings import SaveResult, Undo
 from wildlife.ui.components.common import clear_layout
@@ -43,6 +45,13 @@ class EditorPhotos:
             self._add_photo_files([Path(f) for f in files])
 
     def _add_photo_files(self, files: list[Path]) -> None:
+        """Files chosen, or dropped on the photo box. Recordings dropped there are welcome."""
+        sounds = [f for f in files if is_sound(f)]
+        if sounds:
+            self._add_sound_files(sounds)
+            files = [f for f in files if f not in sounds]
+            if not files:
+                return
         self._set_adding(+1)
 
         def done(summary: ImportSummary) -> None:
@@ -55,6 +64,7 @@ class EditorPhotos:
             self._mark_dirty()
             self._refresh_photo_strip()
             self._autofill_from_photos(new)
+            self._suggest_evidence()
             if summary.failed:
                 names = ", ".join(name for name, _ in summary.failed[:3])
                 self.f_photos.set_note(
@@ -75,26 +85,33 @@ class EditorPhotos:
         self._adding_photos += change
         busy = self._adding_photos > 0
         self._photo_zone.set_busy(busy)
+        self._update_save_buttons()
+        if not busy and self.f_photos.note.text().startswith("Still adding photos"):
+            self.f_photos.reset_note()
+
+    def _update_save_buttons(self) -> None:
+        """Save waits until every photo and recording is in, so none are left out."""
+        busy = self._adding_photos > 0 or self._adding_sounds > 0
         for b in (self.save_btn, getattr(self, "another_btn", None)):
             if b is not None:
                 b.setEnabled(not busy)
-        if not busy and self.f_photos.note.text().startswith("Still adding photos"):
-            self.f_photos.reset_note()
+
+    def _fill_date_and_time(self, day: date, time: str) -> None:
+        self.date.blockSignals(True)
+        self.date.setDate(QDate(day.year, day.month, day.day))
+        self.date.blockSignals(False)
+        self._date_touched = True
+        self.time.setText(time)
+        self._fill_outings()
 
     def _autofill_from_photos(self, photos: list[Photo]) -> None:
         """Fill empty date, time and position from the photos (rules in domain.photo_groups)."""
         filled = []
         draft = draft_from_photos(photos, self.ctx.sightings._today())
         if draft.observed_time is not None and not self._date_touched:
-            day = draft.observed_date
-            self.date.blockSignals(True)
-            self.date.setDate(QDate(day.year, day.month, day.day))
-            self.date.blockSignals(False)
-            self._date_touched = True
-            self.time.setText(draft.observed_time)
+            self._fill_date_and_time(draft.observed_date, draft.observed_time)
             from_name = any(p.taken_source == "file_name" for p in photos if p.taken_at)
             filled.append("date and time" + (" (from the file name)" if from_name else ""))
-            self._fill_outings()
         if draft.latitude is not None and not self.location.text().strip():
             self._lat, self._lon, self._unc = draft.latitude, draft.longitude, draft.uncertainty_m
             self._method = draft.location_method
@@ -165,6 +182,7 @@ class EditorPhotos:
 
     def _remove_photo(self, photo: Photo) -> None:
         self._photos = [p for p in self._photos if p.id != photo.id]
+        self._suggest_evidence()
         self._mark_dirty()
         self._refresh_photo_strip()
 

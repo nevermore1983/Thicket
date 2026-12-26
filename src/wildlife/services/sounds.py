@@ -16,9 +16,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import BinaryIO
 
+from PIL import Image
+
 from wildlife.config.paths import DataPaths
 from wildlife.data.db import Database
-from wildlife.data.files import copy_atomically, file_sha256, put_back_missing
+from wildlife.data.files import copy_atomically, file_sha256, put_back_missing, write_atomically
 from wildlife.data.repositories import sounds as repo
 from wildlife.domain.errors import NotFoundError, SoundError
 from wildlife.domain.models import Sound
@@ -123,6 +125,12 @@ def _m4a_date(f: BinaryIO) -> str | None:
     return None
 
 
+def draw_picture(path: Path, stop: Callable[[], bool]) -> object:
+    from wildlife.media.spectrogram import spectrogram  # numpy is only loaded if needed
+
+    return spectrogram(path, stop)
+
+
 # ---- the service ------------------------------------------------------------------------
 class SoundService:
     def __init__(
@@ -132,9 +140,11 @@ class SoundService:
         events: EventHub,
         settings: SettingsService,
         length_of: Callable[[Path], int] = read_length,
+        picture_of: Callable[[Path, Callable[[], bool]], object] = draw_picture,
     ) -> None:
         self._paths, self._db, self._events, self._settings = paths, db, events, settings
         self._length_of = length_of  # milliseconds; raises SoundError if it isn't sound
+        self._picture_of = picture_of  # rows of 0-255 (or None if told to stop)
 
     # ---- adding ------------------------------------------------------------------
     def add_files(
@@ -210,6 +220,36 @@ class SoundService:
     def path_of(self, sound: Sound) -> Path:
         return self._paths.root / sound.rel_path
 
+    def any(self) -> bool:
+        """Is there a recording on any sighting? (If not, there's no filter for them.)"""
+        with self._db.connection() as conn:
+            return repo.any_on_sightings(conn)
+
+    # ---- the picture ----------------------------------------------------------------
+    def cached_picture(self, sound: Sound) -> Path | None:
+        """The recording's picture if it has been made already."""
+        path = self._picture_path(sound)
+        return path if path.exists() else None
+
+    def picture(self, sound: Sound, stop: Callable[[], bool] = lambda: False) -> Path | None:
+        """The recording's picture (a grey PNG: white is loudest), made on first use and kept
+        with the thumbnails. The whole recording is read, about 15 seconds for an hour of it,
+        so ask in the background; `stop` can say it's no longer wanted, which gives None."""
+        path = self._picture_path(sound)
+        if path.exists():
+            return path
+        source = self.path_of(sound)
+        if not source.exists():
+            raise SoundError(f"The file of “{sound.original_name}” is missing.")
+        shades = self._picture_of(source, stop)
+        if shades is None:
+            return None
+        write_atomically(path, lambda tmp: Image.fromarray(shades).save(tmp, "PNG"))
+        return path
+
+    def _picture_path(self, sound: Sound) -> Path:
+        return self._paths.thumbnails / "sounds" / sound.sha256[:2] / f"{sound.sha256}.png"
+
     # ---- on sightings --------------------------------------------------------------
     def set_sighting_sounds(
         self, sighting_id: int, sound_ids: list[int], removed: Iterable[int] = ()
@@ -276,6 +316,7 @@ class SoundService:
             repo.hard_delete(conn, [s.id for s in doomed])
         for sound in doomed:
             try:
+                self._picture_path(sound).unlink(missing_ok=True)
                 self.path_of(sound).unlink(missing_ok=True)
             except OSError as exc:  # open in another program: the health check reports it
                 log.warning("Left recording file %s: %s", sound.rel_path, exc)

@@ -19,6 +19,7 @@ EVERYTHING = SightingFilter(
     outing_id=7,
     evidence=frozenset({Evidence.TRAPPED}),
     has_photos=True,
+    has_sounds=True,
     needs_location=True,
     months=frozenset({6, 7}),
     hours=frozenset({22, 23}),

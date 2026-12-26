@@ -200,6 +200,15 @@ def hard_delete(conn: sqlite3.Connection, ids: list[int]) -> None:
     conn.executemany("DELETE FROM sound WHERE id = ?", [(i,) for i in ids])
 
 
+def any_on_sightings(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM sighting_sound ss JOIN sound s ON s.id = ss.sound_id "
+        "JOIN sighting g ON g.id = ss.sighting_id "
+        "WHERE s.deleted_at IS NULL AND g.deleted_at IS NULL)"
+    )
+    return bool(row.fetchone()[0])
+
+
 def live(conn: sqlite3.Connection) -> list[Sound]:
     """Every recording not in the recycle bin (for the missing-file check)."""
     return [_sound(r) for r in conn.execute("SELECT * FROM sound WHERE deleted_at IS NULL")]

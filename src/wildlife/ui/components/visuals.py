@@ -88,5 +88,25 @@ def relative_day(d: date, today: date) -> str:
     return fmt_date(d, "day" if delta < 300 else "medium")
 
 
+def fmt_length(ms: int, of: int | None = None) -> str:
+    """How long a recording is, or how far into it: '0:42', '1:02:05'. With `of`, the whole
+    length, both are written the same way ('0:00:05' of '1:02:05')."""
+    seconds = ms // 1000 if of is not None else max(1, round(ms / 1000))
+    minutes, seconds = divmod(seconds, 60)
+    if max(ms, of or 0) >= 3_600_000:
+        return f"{minutes // 60}:{minutes % 60:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
+
+
+def mix(a: QColor, b: QColor, share: float) -> QColor:
+    """The colour `share` (0 to 1) of the way from `a` to `b`."""
+    return QColor(
+        *(
+            round(x + (y - x) * share)
+            for x, y in ((a.red(), b.red()), (a.green(), b.green()), (a.blue(), b.blue()))
+        )
+    )
+
+
 def plural(n: int, word: str, words: str | None = None) -> str:
     return f"{n:,} {word if n == 1 else (words or word + 's')}"

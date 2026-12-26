@@ -227,11 +227,12 @@ class SettingsPage(QWidget):
         page.add(_section("Import & export", self._exchange_rows()))
 
         # data
-        binned, loose_photos = self._bin_contents()
+        in_bin = self._bin_contents()
+        anything = any(n for n, _ in in_bin)
         open_bin = button("Open…", "secondary", "trash", theme, self._open_bin)
-        open_bin.setEnabled(bool(binned or loose_photos))
+        open_bin.setEnabled(anything)
         empty_bin = _pair(open_bin, button("Empty now", "secondary", None, None, self._empty_bin))
-        empty_bin.setEnabled(bool(binned or loose_photos))
+        empty_bin.setEnabled(anything)
         folder = PathLabel(str(ctx.paths.root))
         folder.setProperty("role", "muted")
         data_rows: list[QWidget] = []
@@ -249,7 +250,7 @@ class SettingsPage(QWidget):
         data_rows += [
             _row(
                 "Data folder",
-                "Your database, photos and logs live here.",
+                "Your database, photos, recordings and logs live here.",
                 _pair(
                     folder,
                     button(
@@ -263,14 +264,15 @@ class SettingsPage(QWidget):
             ),
             _row(
                 "Recycle bin",
-                f"{plural(binned, 'sighting')} · {plural(loose_photos, 'photo')} · "
+                " · ".join(plural(n, word) for n, word in in_bin if n or word != "recording")
+                + " · "
                 "emptied automatically after "
                 f"{s.recycle_bin_days} days",
                 empty_bin,
             ),
             _row(
                 "Health check",
-                "Checks your data file, every photo file, backups and the species list.",
+                "Checks your data file, every photo and recording, backups and the species list.",
                 button("Check now", "secondary", "shield", theme, self.health_requested.emit),
             ),
             _row(
@@ -579,7 +581,7 @@ class SettingsPage(QWidget):
             dialog.exec()
             restored = dialog.restored
         if restored:
-            self.toast.emit(f"Restored {plural(restored, 'sighting')}", None)
+            self.toast.emit(f"Restored {plural(restored, 'item')}", None)
         self.refresh()
 
     def _pack_credit(self) -> str:
@@ -710,35 +712,40 @@ class SettingsPage(QWidget):
             )
             self.refresh()
 
-    def _bin_contents(self) -> tuple[int, int]:
-        """(sightings, photos deleted on their own) in the recycle bin. Photos of deleted
-        sightings are in the bin with their sighting, so they aren't counted twice."""
+    def _bin_contents(self) -> list[tuple[int, str]]:
+        """How many sightings, and photos and recordings deleted on their own, are in the
+        recycle bin. Those of deleted sightings are in the bin with their sighting, so they
+        aren't counted twice."""
         loose = [p for p in self.ctx.photos.recycle_bin() if not p.sighting_ids]
-        return len(self.ctx.sightings.recycle_bin()), len(loose)
+        return [
+            (len(self.ctx.sightings.recycle_bin()), "sighting"),
+            (len(loose), "photo"),
+            (len(self.ctx.sounds.recycle_bin()), "recording"),
+        ]
 
     def _empty_bin(self) -> None:
-        sightings, photos = self._bin_contents()
-        what = " and ".join(
-            plural(n, word) for n, word in ((sightings, "sighting"), (photos, "photo")) if n
-        )
+        parts = [plural(n, word) for n, word in self._bin_contents() if n]
+        what = " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
         answer = QMessageBox.question(
             self,
             "Empty the recycle bin?",
-            f"Permanently delete {what}, with their photo files? This can't be undone.",
+            f"Permanently delete {what}, with their files? This can't be undone.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         )
         if answer == QMessageBox.StandardButton.Yes:
             removed = self.ctx.sightings.purge_recycle_bin(0)
             files = self.ctx.photos.purge_recycle_bin(0)  # theirs too, and loose photos
+            sounds = self.ctx.sounds.purge_recycle_bin(0)
             self.toast.emit(
-                f"Recycle bin emptied ({plural(removed, 'sighting')}, {plural(files, 'photo')})",
+                f"Recycle bin emptied ({plural(removed, 'sighting')}, {plural(files, 'photo')}"
+                + (f", {plural(sounds, 'recording')})" if sounds else ")"),
                 None,
             )
             self.refresh()
 
 
 class RecycleBinDialog(QDialog):
-    """Deleted sightings and photos, kept for 30 days: select and restore."""
+    """Deleted sightings, photos and recordings, kept for 30 days: select and restore."""
 
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -748,7 +755,8 @@ class RecycleBinDialog(QDialog):
         v = QVBoxLayout(self)
         v.setContentsMargins(20, 18, 20, 16)
         note = QLabel(
-            f"Deleted sightings and photos are kept for {ctx.settings.current.recycle_bin_days} days. "
+            "Deleted sightings, photos and recordings are kept for "
+            f"{ctx.settings.current.recycle_bin_days} days. "
             "Select any to restore."
         )
         note.setProperty("role", "muted")
@@ -769,6 +777,14 @@ class RecycleBinDialog(QDialog):
             item = QListWidgetItem(f"Photo: {photo.original_name}")
             item.setData(Qt.ItemDataRole.UserRole, ("photo", photo.id))
             self.list.addItem(item)
+        for sound in ctx.sounds.recycle_bin():
+            on = ctx.sightings.get(sound.sighting_ids[0])
+            item = QListWidgetItem(
+                f"Recording: {sound.original_name}  ·  from {on.display_name}, "
+                f"{fmt_date(on.observed_date, 'medium')}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, ("sound", sound.id))
+            self.list.addItem(item)
         v.addWidget(self.list, 1)
         buttons = QDialogButtonBox()
         restore = buttons.addButton("Restore selected", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -782,9 +798,12 @@ class RecycleBinDialog(QDialog):
         chosen = [i.data(Qt.ItemDataRole.UserRole) for i in self.list.selectedItems()]
         sightings = [i for kind, i in chosen if kind == "sighting"]
         photos = [i for kind, i in chosen if kind == "photo"]
+        sounds = [i for kind, i in chosen if kind == "sound"]
         if sightings:
             self.ctx.sightings.restore(sightings)
         if photos:
             self.ctx.photos.restore(photos)  # back to the Photo Inbox
+        if sounds:
+            self.ctx.sounds.restore(sounds)  # back on their sightings
         self.restored += len(chosen)
         self.accept()

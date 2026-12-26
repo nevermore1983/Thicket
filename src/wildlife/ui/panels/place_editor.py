@@ -140,7 +140,7 @@ class PlaceEditor(PanelView):
         self._update_position_note()
 
     def on_shown(self) -> None:
-        QTimer.singleShot(0, self.name.setFocus)
+        QTimer.singleShot(0, self, self.name.setFocus)
 
     def _choose_on_map(self) -> None:
         """Open the map on the centre so far (or where the map was last), and use the spot

@@ -1,11 +1,14 @@
 """The packaged app must credit everything it bundles (scripts/notices.py)."""
 
+import ctypes
 import importlib.metadata as md
 import re
 import sys
 from pathlib import Path
 
 from packaging.requirements import Requirement
+
+from wildlife import media
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -49,6 +52,21 @@ def test_notices_and_licence_texts_are_written(tmp_path):
     assert "Natural History Museum" in text  # the species list's required attribution
     assert "UK occurrence records published under CC0 or CC BY 4.0" in text  # docs/39
     assert "Natural Earth (the offline world map) 5.1.2" in text  # read from the tiles file
+
+
+def test_ffmpeg_is_the_version_and_licence_we_say():
+    """The GPL parts of FFmpeg, or its 'nonfree' ones, would need other terms."""
+    media.qt_multimedia()  # loads it, as Thicket does
+    library = media._ffmpeg[0]
+    said = {}
+    for name in ("av_version_info", "avutil_license", "avutil_configuration"):
+        function = getattr(library, name)
+        function.restype = ctypes.c_char_p
+        said[name] = function().decode()
+    assert said["av_version_info"].removeprefix("n") == notices.FFMPEG_VERSION
+    assert said["avutil_license"] == "LGPL version 2.1 or later"
+    assert "--enable-gpl" not in said["avutil_configuration"]
+    assert "--enable-nonfree" not in said["avutil_configuration"]
 
 
 def test_the_parts_of_python_its_own_licence_leaves_out_are_credited(tmp_path):

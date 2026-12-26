@@ -196,7 +196,7 @@ QPushButton[chip="true"], QComboBox[chip="true"] {{
 QPushButton[chip="true"]:checked {{
     background: {t.accent_subtle}; border-color: {t.accent_subtle}; color: {t.accent_subtle_text}; }}
 QFrame#DropZone {{ background: {t.surface_2}; border: 1.5px dashed {t.border_strong}; border-radius: {RADIUS_MD}px; }}
-QFrame#DropZone:hover, QFrame#DropZone[over="true"] {{ border-color: {t.accent}; }}
+QFrame#DropZone:hover, QFrame#DropZone:focus, QFrame#DropZone[over="true"] {{ border-color: {t.accent}; }}
 QCheckBox {{ spacing: 8px; color: {t.text}; }}
 /* the box itself is drawn in style.py; a turned-off one's words are greyed, as on buttons */
 QCheckBox:disabled, QRadioButton:disabled {{ color: {t.text_3}; }}

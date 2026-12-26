@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from wildlife import __version__
 from wildlife.config.paths import DataPaths, default_data_root
+from wildlife.config.std_handles import discard_library_messages
 from wildlife.context import AppContext
 from wildlife.domain.errors import WildlifeError
 from wildlife.logging_setup import setup_logging
@@ -44,6 +45,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    if getattr(sys, "frozen", False):  # the installed app, which has no console
+        discard_library_messages()  # before any file is opened
     paths = DataPaths(args.data_dir or default_data_root()).ensure()
     setup_logging(paths.logs, debug=args.debug)
     log.info("Starting Thicket %s", __version__)
@@ -172,6 +175,7 @@ def _smoke_checks(window, app) -> None:
     _smoke_sqlite()
     _smoke_ssl()
     _smoke_world_map()
+    _smoke_sound()
     if app.windowIcon().isNull():
         raise RuntimeError("The app icon wasn't bundled")
     log.info("Smoke test: icon ok")
@@ -246,6 +250,48 @@ def _smoke_world_map() -> None:
     if not level_0:
         raise RuntimeError("The world map's tiles have no map of the whole world")
     log.info("Smoke test: world map tiles ok (the whole world in %s bytes)", f"{len(level_0):,}")
+
+
+def _smoke_sound() -> None:
+    """Prove Qt's sound library and FFmpeg were bundled: a made-up second of sound is read,
+    its picture drawn, and the player started. Its sound goes nowhere, so no speakers are
+    needed (GitHub's build machines have none)."""
+    import tempfile
+    import wave
+    from pathlib import Path
+
+    from PySide6.QtCore import QEventLoop, QUrl
+
+    from wildlife.media import qt_multimedia
+    from wildlife.media.sound_reader import read_length
+    from wildlife.media.spectrogram import spectrogram
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "second.wav"
+        with wave.open(str(path), "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(8000)
+            f.writeframes(b"\x00\x20\x00\xe0" * 4000)
+        length, picture = read_length(path), spectrogram(path)
+        player, loop, reached = qt_multimedia().QMediaPlayer(), QEventLoop(), []
+        player.positionChanged.connect(lambda at: at > 0 and (reached.append(at), loop.quit()))
+        QTimer.singleShot(10_000, loop, loop.quit)
+        player.setSource(QUrl.fromLocalFile(str(path)))
+        player.play()
+        loop.exec()
+        player.stop()
+        player.setSource(QUrl())  # lets go of the file, so the folder can be deleted
+    if not reached:
+        raise RuntimeError(f"Sound isn't played: {player.errorString() or 'it never started'}")
+    formats = qt_multimedia().QMediaFormat
+    codecs = formats().supportedAudioCodecs(formats.ConversionMode.Decode)
+    if picture is None or not 900 <= length <= 1100 or len(codecs) < 5:
+        raise RuntimeError(f"Sound isn't read properly: {length} ms, {len(codecs)} formats")
+    log.info(
+        "Smoke test: sound ok (%s ms read, %s formats, played to %s ms)",
+        *(length, len(codecs), reached[0]),
+    )
 
 
 def _already_running(restarting: bool) -> bool:

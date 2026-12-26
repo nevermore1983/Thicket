@@ -120,6 +120,7 @@ src/wildlife/
 │  ├─ exchange.py           export CSV/JSON/Darwin Core/GeoJSON/archive; CSV/JSON import
 │  └─ online.py             optional weather lookup; fails gracefully
 │
+├─ media/                   reading sound with Qt and FFmpeg; the only safe way to load them (docs/43)
 ├─ ui/
 │  ├─ main_window.py        shell: sidebar, top bar, page stack, side panel host, toasts
 │  ├─ qt_events.py          bridges EventHub → Qt signals (thread-safe)

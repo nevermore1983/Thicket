@@ -92,7 +92,7 @@ REFRESH_ON = {  # which data changes each page cares about
     "statistics": {"sightings", "outings", "places", "taxa", "settings"},
     "species": {"sightings", "taxa", "settings"},
     "places": {"places", "sightings"},
-    "settings": {"backup", "settings", "sightings", "taxa"},
+    "settings": {"backup", "settings", "sightings", "sounds", "taxa"},
 }
 
 

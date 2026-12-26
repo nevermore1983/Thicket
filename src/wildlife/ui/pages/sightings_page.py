@@ -225,7 +225,7 @@ class SightingsPage(QWidget):
         bv = QVBoxLayout(body)
         bv.setContentsMargins(0, 0, 0, 0)
         bv.setSpacing(14)
-        self.filter_bar = FilterBar(ctx, theme)
+        self.filter_bar = FilterBar(ctx, theme, show_sounds=True)
         self.filter_bar.changed.connect(self._filter_changed)
         bv.addWidget(self.filter_bar)
 
@@ -356,6 +356,7 @@ class SightingsPage(QWidget):
         if self.tab_stack.currentIndex() == 1:
             self.outings.refresh()
         selected = {s.id for s in self.selected()}
+        self.filter_bar.refresh()
         self.model.reload()
         self._update_states()
         if selected:

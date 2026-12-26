@@ -4,7 +4,7 @@
 
 **Your choices (26 Dec):** the spectrogram now, and iNaturalist's recordings in a later release.
 
-**Step 1 done (26 Dec):** results in section 10.
+**Steps 1 and 2 done (26 Dec):** results in sections 10 and 11.
 
 Plenty of birds are heard and never seen, and the recording is then the only evidence. At the moment, Thicket has nowhere to keep one. This adds:
 
@@ -152,3 +152,31 @@ FFmpeg's licence (LGPL 2.1 or later) fits with Thicket's. It has to be named in 
 **Not tried:** files from a real recorder. The date styles, and the AudioMoth note, have only been tested with made-up files.
 
 **For step 2:** the packaged app leaves out Qt's sound library until then, so only a copy run from the source can add recordings. Emptying the recycle bin in Settings must also remove recordings, and the bin must list them.
+
+## 11. Step 2 results (26 Dec)
+
+**Done:** recordings can be added on the sighting form and played, with their picture, in the sighting's panel. There's a "With recordings" filter on the Sightings page, and the recycle bin lists, restores and empties them. The packaged app reads, draws and plays sound.
+
+**Size:** 21 MB more on disk (584 MB to 605 MB). The new files compress to about 7.5 MB, so the installer should grow by about that. The release run will show the real figure.
+
+**Speed:** the picture of a ten-minute recording takes about 2.5 seconds, so an hour takes about 15. It's made in the background, once, and kept with the thumbnails. Closing the panel stops it.
+
+### FFmpeg could write into the data file
+
+This was the most important thing found in this step. **No released version has the problem,** because none includes FFmpeg.
+
+While the new tests ran, one of them found its (made-up) data file damaged. In the middle of it was FFmpeg's own message: "Input #0, wav, from…".
+
+- **Why:** Windows gives a program a number, called a handle, for its error messages. FFmpeg notes that number when it loads, and prints details of every file it opens there. If the number is closed, Windows can give it to the next file that's opened. If that's the data file, the messages go into it.
+- **Could it have happened to you?** Probably rarely. The installed app normally has no such number at all. But a program that starts Thicket can pass it an out-of-date one.
+- **The fix is two safeguards, either of which is enough.** FFmpeg is loaded while the number points at Windows' bin (`NUL`), and it's told to print nothing. If neither can be done, there's no sound rather than a risk to your data. The installed app also does the first for every other library, before it opens any file.
+- **How it was checked:** both ways it can happen are now tests, each with only one safeguard working. Without safeguards, the damage happened every time. Afterwards I checked every data file the full set of tests left behind: the only damaged ones were those damaged on purpose.
+
+**Also changed**
+- **Photos and recordings can be dropped on either box** in the form. Each goes to the right place.
+- **Both boxes can be reached with the keyboard.** The photo box couldn't be before.
+- **Closing a form straight after opening it** could cause an error in the background. It no longer does.
+
+**Not tried:** listening. The tests are silent, so nobody has yet heard Thicket play a recording. Files from a real recorder haven't been tried either.
+
+**For step 3:** the help, features and privacy pages, the specification, the changelog and the version number.

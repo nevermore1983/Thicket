@@ -23,6 +23,7 @@ from wildlife.domain.codes import Identification
 from wildlife.domain.counting import format_count
 from wildlife.domain.models import Sighting
 from wildlife.ui.components.side_panel import PanelView
+from wildlife.ui.components.sound_player import SoundPlayer
 from wildlife.ui.components.species_picker import species_html
 from wildlife.ui.components.visuals import fmt_date, rounded, swatch
 from wildlife.ui.theme.icons import icon
@@ -137,6 +138,9 @@ class SightingDetail(PanelView):
                 strip.addWidget(btn)
             strip.addStretch(1)
             b.addLayout(strip)
+
+        for sound in self.ctx.sounds.for_sighting(s.id):
+            b.addWidget(SoundPlayer(self.ctx, self.theme, sound))
 
         facts = QGridLayout()
         facts.setHorizontalSpacing(16)

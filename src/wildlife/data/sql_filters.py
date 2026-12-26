@@ -52,6 +52,11 @@ def where(flt: SightingFilter, alias: str = "v") -> tuple[str, dict[str, Any]]:
     if flt.has_photos is not None:
         exists = f"EXISTS (SELECT 1 FROM sighting_photo sp WHERE sp.sighting_id = {a}.id)"
         parts.append(exists if flt.has_photos else f"NOT {exists}")
+    if flt.has_sounds:  # a recording in the recycle bin stays linked, so those are left out
+        parts.append(
+            "EXISTS (SELECT 1 FROM sighting_sound ss JOIN sound snd ON snd.id = ss.sound_id "
+            f"WHERE ss.sighting_id = {a}.id AND snd.deleted_at IS NULL)"
+        )
     if flt.months:
         parts.append(
             f"CAST(strftime('%m', {a}.observed_date) AS INTEGER) IN ({ids('mon', flt.months)})"

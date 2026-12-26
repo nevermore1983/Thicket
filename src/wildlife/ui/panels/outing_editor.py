@@ -176,7 +176,7 @@ class OutingEditor(PanelView):
 
     # ---- PanelView -------------------------------------------------------------------
     def on_shown(self) -> None:
-        QTimer.singleShot(0, self.title_edit.setFocus)
+        QTimer.singleShot(0, self, self.title_edit.setFocus)
 
     def can_close(self) -> bool:
         if not self._dirty:
