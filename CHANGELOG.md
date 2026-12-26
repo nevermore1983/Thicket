@@ -2,6 +2,27 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.22.0
+
+**Sound recordings.** Plenty of birds are heard and never seen. You can now add recordings to a sighting, beside its photos, and play them in Thicket.
+
+- **Add them on the sighting form:** drop them on the new **Recordings** box, or click it to choose files. WAV, MP3, M4A, AAC, FLAC, Ogg, Opus, AIFF and AMR all work.
+- **The date and time are filled in** when the recording has them, from its name, from inside an M4A, or from an AudioMoth's own note. The evidence is set to **Heard** if there are no photos. Anything you've set yourself is left alone.
+- **See the sound as well as hear it.** In the sighting's panel, each recording has a picture called a spectrogram: time runs left to right, and high notes are at the top. Click in it to play from there.
+- **Find them again:** once you have some, the Sightings page has a **With recordings** filter.
+- **Looked after like photos:** backups, the health check, the recycle bin and the complete export all include them. Your original files are never changed, and nothing is uploaded.
+- **Big files:** Thicket asks before adding a recording over 100 MB, and doesn't take one over 500 MB.
+
+Before you upgrade:
+
+- **Your data is updated when 1.22.0 first starts,** after the usual safety copy. Older versions of Thicket can't open it after that.
+- **Windows "N" editions** need Microsoft's free Media Feature Pack for recordings. Thicket tells you if it's missing. Everything else works without it.
+
+Also:
+
+- **Photos and recordings can go on either box** in the form: each ends up in the right place. Both boxes now work from the keyboard too.
+- **The complete export is now called "Everything, with photos and recordings".** Exports made for sharing never include recordings, as they can hold people's voices.
+
 ## 1.21.0
 
 **Thicket can tell you when there's a new version.** Until now, the only way to find out was to visit the website. It's off until you turn it on: tick **Tell me** in **Settings › Online features**.

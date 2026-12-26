@@ -91,6 +91,32 @@ def test_the_installed_app_discards_them_from_the_start(tmp_path):
     assert done.stdout.split() == ["True", "True", "2"], done.stderr  # 2: a device, not a file
 
 
+@pytest.mark.parametrize("windows_n", [True, False])
+def test_without_qts_sound_plugin_it_says_why(windows_n):
+    """On a Windows "N" edition the plugin can't load. Qt then reads a two-second WAV as a
+    thousandth of a second long, with no error, so Thicket has to notice."""
+    program = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from PySide6.QtCore import QCoreApplication\n"
+        "app = QCoreApplication([]); QCoreApplication.setLibraryPaths([])  # nowhere to look\n"
+        "from wildlife import media\n"
+        "from wildlife.domain.errors import SoundError\n"
+        "from wildlife.media.sound_reader import read_length\n"
+        "if sys.argv[2] == 'True': media.WINDOWS_MEDIA = ('not-in-this-windows.dll',)\n"
+        "try: print('read as', read_length(Path(sys.argv[1])), 'ms')\n"
+        "except SoundError as exc: print(exc.user_message.encode('ascii', 'replace').decode())\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", program, str(TONE), str(windows_n)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    expected = "Media Feature Pack" if windows_n else "missing or damaged"
+    assert expected in done.stdout, done.stdout + done.stderr
+
+
 def test_qts_sound_library_is_only_used_through_the_safe_way():
     direct = re.compile(r"PySide6\.QtMultimedia\b|PySide6 import .*QtMultimedia")
     sources = (ROOT / "src" / "wildlife").rglob("*.py")

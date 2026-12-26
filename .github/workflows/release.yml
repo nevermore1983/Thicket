@@ -85,6 +85,13 @@ jobs:
           }
           "ISCC=$dir\ISCC.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Windows' media features (Qt's sound plugin needs them; Windows Server may lack them)
+        run: |
+          $needed = "mfplat.dll", "mf.dll", "mfreadwrite.dll"
+          $missing = { $needed | Where-Object { -not (Test-Path "$env:SystemRoot\System32\$_") } }
+          if (& $missing) { Install-WindowsFeature Server-Media-Foundation | Format-List }
+          if (& $missing) { throw "Still missing: $(& $missing)" }
+
       - name: Run the tests
         run: uv run pytest -q -p no:cacheprovider --color=no --junitxml=test-results.xml
 

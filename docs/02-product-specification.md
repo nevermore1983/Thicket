@@ -72,7 +72,7 @@ These are the **only** names the app uses for these things, in menus, buttons, m
 | **First of year (FOY)** | The first sighting of a species in a given year |
 | **Uncertainty** | How precise a location is, in metres (e.g. ±100 m) |
 | **Grid reference** | British National Grid reference, e.g. `TQ 308 808`. Its length sets its precision: 6 figures = 100 m square. |
-| **Recycle bin** | Deleted sightings and photos, restorable for 30 days |
+| **Recycle bin** | Deleted sightings, photos and recordings, restorable for 30 days |
 | **Snapshot** | One automatic or manual backup copy of the database |
 
 ---
@@ -120,6 +120,7 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 | Count with qualifier (exact / approx / at least), parsing "c. 200" and "50+" | Must | 6 |
 | Optional details: sex, life stage, evidence, ID confidence, habitat, not-wild flag | Must | 6 |
 | Attach photos while adding or editing | Must | 6 |
+| Attach sound recordings; play them with a spectrogram (docs/43) | Could | 1.22.0 |
 | Outings: create, edit, assign sightings, summary | Should | 6 |
 | Outing weather fields | Should | 6 |
 | Bulk edit (change species, place, date or outing on many sightings) | Should | 6 |
@@ -149,7 +150,7 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 | Dashboard | Must | 6 (basic), 10 (full) |
 | Sightings list: sortable columns, filter bar, virtualised for 100k rows | Must | 6 |
 | Global search (Ctrl+K): species, places, notes, outings, dates | Must | 6 |
-| Shared filter (category, species, date range, place/area, evidence, has photos, outing, needs attention) | Must | 6 |
+| Shared filter (category, species, date range, place/area, evidence, has photos, has recordings, outing, needs attention) | Must | 6 |
 | Calendar: year, month, week, day views | Must | 7 |
 | Map: category pins, clustering, click to open, add from map, filters | Must | 8 |
 | Map heat views: density, species-per-square | Must | 8 |
@@ -222,6 +223,7 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 | Outing | No | Today's outing, if exactly one matches (section 7.4) | — |
 | Notes | No | — | Free text, max 10,000 chars, searchable |
 | Photos | No | — | 0 or more, ordered; the first is the cover |
+| Recordings | No | — | 0 or more, in the order added (section 6.8) |
 | *System* | auto | — | ID, unique ID (UUID), created, last edited, deleted date (if in recycle bin) |
 
 ### 6.2 Species (taxon)
@@ -297,6 +299,16 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 
 **Your name** (set at first run and in Settings) is stored once and added to exports as the *recorder* (`recordedBy` in Darwin Core). There are no multi-user accounts in v1.
 
+### 6.8 Sound recording (1.22.0, docs/43)
+
+| Field | Notes |
+|---|---|
+| Sound file | Stored in the `sounds` folder, named by content. WAV, MP3, M4A, AAC, FLAC, Ogg, Opus, AIFF or AMR; over 100 MB asks first, over 500 MB is refused |
+| Original file name | Shown in the form and the player |
+| Date/time recorded | From an AudioMoth's note, the file name, or inside an M4A, in that order; blank if none has it |
+| Length, file size | Read automatically |
+| Sightings | One recording can be on several. There's no Inbox: removed from its last sighting, it goes to the recycle bin |
+
 ---
 
 ## 7. Rules
@@ -350,13 +362,14 @@ Only **species** and **date** are required. The app gently lists these items und
 
 | Item | What happens |
 |---|---|
-| Sighting | Goes to the recycle bin with its photos, with an Undo toast. Restorable for 30 days. |
+| Sighting | Goes to the recycle bin with its photos and recordings, with an Undo toast. Restorable for 30 days. |
 | Photo removed from a sighting | Choice of "Move to Inbox" (default) or "Delete" (recycle bin) |
+| Recording removed from its last sighting | Recycle bin; restoring puts it back on that sighting |
 | Place in use | Cannot be deleted. **Archive** it (hidden from pickers) or **Merge into…** another place. |
 | Category in use | Choose a replacement category first |
 | Custom species in use | **Merge into…** another species. All sightings move, with Undo. |
 | UKSI species | Can't be deleted, only hidden |
-| Recycle bin purge | After 30 days (setting), or "Empty bin". This is the **only** time photo files are permanently deleted, and only if no other sighting uses them. |
+| Recycle bin purge | After 30 days (setting), or "Empty bin". This is the **only** time photo and recording files are permanently deleted, and only if no other sighting uses them. |
 
 ### 7.6 Time rules
 
@@ -409,7 +422,7 @@ Every screen lists: purpose · contents · main actions · empty state · keyboa
 2. **Date · Time**
 3. **Location:** place picker with recent and nearby chips, a mini-map, and a coordinate/grid reference field showing ±uncertainty
 4. **Count** (accepts "c. 200" and "50+")
-5. **Photos:** drop zone and thumbnails
+5. **Photos:** drop zone and thumbnails; **Recordings:** drop zone and list
 6. **Notes**
 7. **▸ More details:** evidence, identification, sex, life stage, habitat, not wild, outing
 8. Buttons: **Save** (Enter or Ctrl+S) · **Save & add another** (Ctrl+Enter) · Cancel (Esc)
@@ -422,7 +435,7 @@ Behaviour:
 
 ### 8.4 Sighting detail (side panel, read mode)
 
-Contents: photo strip (click for full screen), species with category, date and time, location (mini-map, place, coordinates, grid reference, uncertainty), count, details, notes and outing link. The species line shows a badge if this sighting was a **lifer** or **first of year**.
+Contents: photo strip (click for full screen), a player with a spectrogram for each recording, species with category, date and time, location (mini-map, place, coordinates, grid reference, uncertainty), count, details, notes and outing link. The species line shows a badge if this sighting was a **lifer** or **first of year**.
 
 Actions: Edit (E) · Delete (Del) · Show on map · Show in calendar · Other sightings of this species.
 
@@ -596,7 +609,7 @@ Version 1 is done when all of these pass on the stress dataset and on a fresh in
 |---|---|
 | Phone companion app | Big separate project. The UUIDs and import format already make it possible. |
 | Sync between two PCs | Needs conflict handling; backup and restore covers moving PCs |
-| Sound recordings (bird song for heard-only records) | Valuable, but a new media pipeline; the photo design extends to it |
+| Recordings from iNaturalist | Recordings themselves came in 1.22.0; fetching iNaturalist's is for a later release (docs/43) |
 | Direct iRecord upload | Needs their API agreement; CSV export covers it for now |
 | Satellite imagery | Licensing for free satellite tiles is restrictive |
 | Species information (descriptions, reference images) | Online-dependent and licensing-heavy |

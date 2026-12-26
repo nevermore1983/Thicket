@@ -100,7 +100,7 @@ FORMATS = {
         ),
         ExportFormat(
             "archive",
-            "Everything, with photos (.zip)",
+            "Everything, with photos and recordings (.zip)",
             ".zip",
             False,
             "All your sightings, places and outings and every photo file and recording, plus "

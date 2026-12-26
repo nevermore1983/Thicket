@@ -4,7 +4,7 @@
 
 **Your choices (26 Dec):** the spectrogram now, and iNaturalist's recordings in a later release.
 
-**Steps 1 and 2 done (26 Dec):** results in sections 10 and 11.
+**Steps 1 and 2 done (26 Dec):** results in sections 10 and 11. Step 3's notes are in section 12.
 
 Plenty of birds are heard and never seen, and the recording is then the only evidence. At the moment, Thicket has nowhere to keep one. This adds:
 
@@ -180,3 +180,19 @@ While the new tests ran, one of them found its (made-up) data file damaged. In t
 **Not tried:** listening. The tests are silent, so nobody has yet heard Thicket play a recording. Files from a real recorder haven't been tried either.
 
 **For step 3:** the help, features and privacy pages, the specification, the changelog and the version number.
+
+## 12. Step 3: preparing 1.22.0 (26 Dec)
+
+**Written:** the changelog, a help section, a card on the features page, two changes to the privacy page, the specification and the version number. The download size on the home page now says about 170 MB. It said 150, but 1.21.0 was already 164.
+
+### Windows without its media features
+
+Qt's sound plugin needs three files that belong to Windows (`mfplat.dll`, `mf.dll` and `mfreadwrite.dll`). The "N" editions of Windows come without them until the free Media Feature Pack is added.
+
+- **What happened without the plugin:** Qt gave no error. It read a two-second test file as a thousandth of a second long, and Thicket would have stored that.
+- **Now Thicket notices,** doesn't add the recording, and says to add the Media Feature Pack. If the Windows files are there but the plugin still won't load, it says to install Thicket again. Both are tested.
+- **Not tried on a real "N" edition.** The tests imitate one by hiding the plugin.
+
+GitHub's build machine may lack those files too, so the release run now adds that part of Windows when it's missing.
+
+**Also:** the complete export is now called "Everything, with photos and recordings (.zip)".
