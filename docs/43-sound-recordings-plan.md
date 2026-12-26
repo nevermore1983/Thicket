@@ -4,7 +4,7 @@
 
 **Your choices (26 Dec):** the spectrogram now, and iNaturalist's recordings in a later release.
 
-**Steps 1 and 2 done (26 Dec):** results in sections 10 and 11. Step 3's notes are in section 12.
+**Steps 1 and 2 done (26 Dec):** results in sections 10 and 11. Step 3's notes are in section 12. **Released as 1.22.0 (26 Dec).**
 
 Plenty of birds are heard and never seen, and the recording is then the only evidence. At the moment, Thicket has nowhere to keep one. This adds:
 
@@ -193,6 +193,13 @@ Qt's sound plugin needs three files that belong to Windows (`mfplat.dll`, `mf.dl
 - **Now Thicket notices,** doesn't add the recording, and says to add the Media Feature Pack. If the Windows files are there but the plugin still won't load, it says to install Thicket again. Both are tested.
 - **Not tried on a real "N" edition.** The tests imitate one by hiding the plugin.
 
-GitHub's build machine may lack those files too, so the release run now adds that part of Windows when it's missing.
+GitHub's build machine might have lacked those files too, so the release run now adds that part of Windows when it's missing. On the 1.22.0 run that step finished in under a second, so the files were probably there already.
+
+### The release
+
+- **It passed on the first attempt,** including the first sound tests on GitHub. The tests took 691 seconds.
+- **The installer is 170.7 MB.** 1.21.0's was 164.
+- **The version tag was pushed first, and the website only after the release had passed,** so the site never described a version that couldn't be downloaded.
+- **Someone has now listened:** a recording played in the packaged app before the release sounded right.
 
 **Also:** the complete export is now called "Everything, with photos and recordings (.zip)".
