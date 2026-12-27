@@ -20,9 +20,9 @@ log = logging.getLogger(__name__)
 
 ALLOWED_HOSTS = frozenset(
     {
-        "api.inaturalist.org",  # which photos an observation has
+        "api.inaturalist.org",  # which photos and recordings an observation has
         "inaturalist-open-data.s3.amazonaws.com",  # openly licensed photos
-        "static.inaturalist.org",  # other photos
+        "static.inaturalist.org",  # other photos, and recordings
         "github.com",  # species packs: Thicket's own GitHub releases (services/species_packs.py)
         "release-assets.githubusercontent.com",  # ...where GitHub keeps release files
     }

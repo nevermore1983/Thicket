@@ -117,11 +117,22 @@ def test_the_profile_and_picker_show_the_other_name(window, qtbot):
     window.add_sighting()
     editor = window.panel.current()
     qtbot.keyClicks(editor.picker.edit, "robin")
-    qtbot.waitUntil(lambda: editor.picker.list.isVisible(), timeout=2000)
-    first = editor.picker.list.itemWidget(editor.picker.list.item(0))
-    shown = " ".join(label.text() for label in first.findChildren(QLabel))
-    assert "Rougegorge familier" in shown and "Robin" in shown
-    assert "also" not in shown  # the other name says it already
+    listed = editor.picker.list
+
+    def shown() -> str:
+        """The first suggestion. (One with no widget is a message, such as "No species...")"""
+        first = listed.itemWidget(listed.item(0)) if listed.count() else None
+        return " ".join(label.text() for label in first.findChildren(QLabel)) if first else ""
+
+    def found():
+        assert listed.isVisible() and "Rougegorge familier" in shown(), (
+            editor.picker.edit.text(),
+            [listed.item(i).text() for i in range(listed.count())],
+        )
+
+    qtbot.waitUntil(found, timeout=10_000)
+    assert "Robin" in shown()
+    assert "also" not in shown()  # the other name says it already
 
 
 def test_my_species_sorts_names_without_accents(window):

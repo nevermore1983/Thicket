@@ -2,6 +2,24 @@
 
 Each version's notes are used for its download page on GitHub (`scripts/release_notes.py`).
 
+## 1.23.0
+
+**Recordings from iNaturalist.** Importing from iNaturalist now brings each observation's sound recordings, as well as its photos.
+
+- **When you import,** leave **Also download the photos and recordings from iNaturalist** ticked. They arrive in the background, and you can stop at any time.
+- **Imported some already?** Press **Look for them** in **Settings › Import & export**. Thicket asks iNaturalist what your imported sightings are missing, and tells you how many files there are before downloading any. You don't need a new export file.
+- **What you've removed stays removed.** Thicket now remembers which files it has had from iNaturalist. The exception is a photo you deleted before 1.23.0 that has since left the recycle bin: it may be offered again.
+- **Your own files come first.** If you've added your own photos to an imported sighting, **Look for them** doesn't offer iNaturalist's. The same goes for recordings.
+
+Before you upgrade:
+
+- **Your data is updated when 1.23.0 first starts,** after the usual safety copy. Older versions of Thicket can't open it after that.
+
+Also:
+
+- **Fixed: a stopped photo download couldn't be finished.** Thicket said to import the same file again, but that didn't fetch the rest. **Look for them** does. It also tries again for any photos that couldn't be fetched.
+- **Fixed: deleted photos could come back.** If you'd deleted all of a sighting's iNaturalist photos, and the observation then changed on iNaturalist, importing it again could download them again.
+
 ## 1.22.0
 
 **Sound recordings.** Plenty of birds are heard and never seen. You can now add recordings to a sighting, beside its photos, and play them in Thicket.

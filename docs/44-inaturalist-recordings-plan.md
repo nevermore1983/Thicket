@@ -2,7 +2,7 @@
 
 **Date:** 26 December 2026. **Target:** Thicket 1.23.0.
 
-**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 Dec):** results in sections 10 and 11.
+**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 and 27 Dec):** results in sections 10 and 11. Step 3's notes are in section 12.
 
 Thicket 1.22.0 can keep sound recordings, but importing from iNaturalist only brings photos. This adds:
 
@@ -144,3 +144,13 @@ So I'd add **a small list of the iNaturalist files Thicket has already dealt wit
 **A real download works (27 Dec).** You have no observations with sound, so I used one CC0 recording, a Blackbird, with your permission. In a new, separate library, I imported the observation with the box unticked, and nothing was asked of iNaturalist. **Look for them** found the recording. It was downloaded only after pressing the button, saved with the sighting, and its picture was drawn. Looking again found nothing missing.
 
 **For step 3:** the help page (its section on importing, and the line saying recordings aren't downloaded), the features and privacy pages, the specification, the changelog and the version number.
+
+## 12. Step 3: preparing 1.23.0 (27 Dec)
+
+**Written:** the changelog, the help page (the import steps, and a new part on getting what's missing), the features, home and privacy pages, the specification and the version number. The help page's picture of the import window is new, as its tick box changed.
+
+**Also fixed on the website:** links to a part of a help section landed with its heading hidden under the page's top bar.
+
+**One test failed once,** when the PC was busy: the one that types "robin" into the species box with French names on. It didn't fail again in 332 tries, so the cause isn't known. The search gave the right species for every part of the word. The test used to read the list as soon as it appeared. Now it waits for the finished list, and says what was in the box if that never comes.
+
+**Someone has now listened:** the Blackbird, played in the packaged app, sounded right.

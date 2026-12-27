@@ -635,7 +635,8 @@ p {
   max-width: 44rem;
 }
 
-.prose section {
+.prose section,
+.prose h3[id] {
   /* Leaves room for the sticky header when jumping to a section */
   scroll-margin-top: 88px;
 }
@@ -796,7 +797,8 @@ kbd {
     padding: 6px 10px;
   }
 
-  .prose section {
+  .prose section,
+  .prose h3[id] {
     scroll-margin-top: 16px;
   }
 

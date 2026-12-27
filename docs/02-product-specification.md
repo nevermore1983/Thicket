@@ -177,6 +177,8 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 | Export full archive (.zip: data + photos + readme) | Must | 11 |
 | Import CSV with column mapping, preview, validation report, duplicate check | Must | 11 |
 | Import the app's own JSON export (round-trip) | Must | 11 |
+| Import from iNaturalist, with its photos (docs/11) and recordings (docs/44) | Should | 11; recordings 1.23.0 |
+| Look for photos and recordings that sightings imported from iNaturalist don't have yet (docs/44) | Should | 1.23.0 |
 | Location blurring and photo GPS stripping on export | Should | 11 |
 | Export KML (Google Earth) | Could | 11 |
 | iRecord-ready CSV column preset | Should | 11 |
@@ -609,7 +611,6 @@ Version 1 is done when all of these pass on the stress dataset and on a fresh in
 |---|---|
 | Phone companion app | Big separate project. The UUIDs and import format already make it possible. |
 | Sync between two PCs | Needs conflict handling; backup and restore covers moving PCs |
-| Recordings from iNaturalist | Recordings themselves came in 1.22.0; fetching iNaturalist's is for a later release (docs/43) |
 | Direct iRecord upload | Needs their API agreement; CSV export covers it for now |
 | Satellite imagery | Licensing for free satellite tiles is restrictive |
 | Species information (descriptions, reference images) | Online-dependent and licensing-heavy |
