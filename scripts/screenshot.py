@@ -288,7 +288,7 @@ def main() -> int:
             dialog.open_file(export)
             wait(lambda: dialog.pages.currentIndex() == 2, 10)
         if target == "inat-done":
-            dialog.photos_box.setChecked(False)  # never download in a screenshot
+            dialog.files_box.setChecked(False)  # never download in a screenshot
             dialog._import()
             wait(lambda: dialog.outcome is not None, 10)
         wait(lambda: False, 0.3)

@@ -2,7 +2,7 @@
 
 **Date:** 26 December 2026. **Target:** Thicket 1.23.0.
 
-**Your choice (26 Dec):** a button in Settings for what's missing. **Step 1 done (26 Dec):** results in section 10.
+**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 Dec):** results in sections 10 and 11.
 
 Thicket 1.22.0 can keep sound recordings, but importing from iNaturalist only brings photos. This adds:
 
@@ -116,7 +116,7 @@ So I'd add **a small list of the iNaturalist files Thicket has already dealt wit
 
 ## 10. Step 1: what was done (26 Dec)
 
-**Built:** fetching recordings with photos, looking for what's missing, and the list of files dealt with (data format 14). Until step 2, the import window still only mentions photos, though it would bring recordings too.
+**Built:** fetching recordings with photos, looking for what's missing, and the list of files dealt with (data format 14). No screens yet.
 
 **Different from the plan**
 - **The list notes which observation each file is from.** iNaturalist lets two observations share a photo, so the photo's number alone wasn't enough. It also means that undoing an import clears its part of the list, so importing again is a fresh start.
@@ -130,3 +130,17 @@ So I'd add **a small list of the iNaturalist files Thicket has already dealt wit
 **Tests:** 24 on downloading, 4 of them reworked from before. I also broke the code on purpose in 21 ways. The tests caught 19, so I added checks for the other two.
 
 **Not tried yet:** a real download from iNaturalist (step 2), and the packaged app.
+
+## 11. Step 2: what was done (26 Dec)
+
+**In the import window:** the tick box is now "Also download the photos and recordings from iNaturalist". If a download is stopped or a file fails, the message says to use **Look for them** in Settings, which works.
+
+**In Settings › Import & export:** the new row, shown once something has come from iNaturalist. It opens a small window that looks straight away, says how many files there are, and downloads only when you press the button. From there you can stop, look again, or try again if iNaturalist can't be reached.
+
+**Also changed:** the online features, export and Thicket export wording now mentions recordings. 1.22.0 had missed these.
+
+**Tests:** 11 for the screens. One follows the message's own instructions: it stops an import's download, goes to Settings, looks, and gets the rest. I broke the screens' code in 14 ways. The tests missed three at first, and now catch all of them.
+
+**A real download works (27 Dec).** You have no observations with sound, so I used one CC0 recording, a Blackbird, with your permission. In a new, separate library, I imported the observation with the box unticked, and nothing was asked of iNaturalist. **Look for them** found the recording. It was downloaded only after pressing the button, saved with the sighting, and its picture was drawn. Looking again found nothing missing.
+
+**For step 3:** the help page (its section on importing, and the line saying recordings aren't downloaded), the features and privacy pages, the specification, the changelog and the version number.

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import MINI_CATALOGUE, TODAY, jpeg_with_gps, taxon_id
+from helpers import MINI_CATALOGUE, TODAY, jpeg_with_gps, taxon_id, wav
 from wildlife.config.paths import DataPaths
 from wildlife.context import AppContext
 from wildlife.data import restore, snapshot
@@ -27,19 +27,6 @@ from wildlife.services.health import OK, PROBLEM, WARNING
 
 SAMPLES = Path(__file__).parents[1] / "fixtures" / "sounds"
 TONES = sorted(SAMPLES.glob("tone.*"))
-
-
-def wav(path: Path, contents: bytes = b"\1\0" * 800, note: str = "") -> Path:
-    """A small WAV file, with an AudioMoth-style note inside if given."""
-    info = note.encode() + b"\0"
-    info += b"\0" * (len(info) % 2)
-    listed = b"INFOICMT" + struct.pack("<I", len(info)) + info if note else b""
-    parts = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 16000, 2, 16)
-    if listed:
-        parts += b"LIST" + struct.pack("<I", len(listed)) + listed
-    parts += b"data" + struct.pack("<I", len(contents)) + contents
-    path.write_bytes(b"RIFF" + struct.pack("<I", 4 + len(parts)) + b"WAVE" + parts)
-    return path
 
 
 def heard(ctx, day=date(2026, 5, 3)):

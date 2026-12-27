@@ -114,6 +114,7 @@ class SettingsPage(QWidget):
     backup_requested = Signal()
     import_requested = Signal(str)  # 'inaturalist', 'ebird', 'csv' or 'wildlife'
     export_requested = Signal()
+    missing_files_requested = Signal()  # look on iNaturalist for photos and recordings
     health_requested = Signal()
     restore_requested = Signal()
     show_sightings = Signal(object)  # SightingFilter
@@ -209,8 +210,8 @@ class SettingsPage(QWidget):
                 [
                     _row(
                         "Allow online features",
-                        "For the map's background, species packs, iNaturalist photos and new "
-                        "versions. Map tiles come from OpenFreeMap: only the areas you view are "
+                        "For the map's background, species packs, iNaturalist's photos and "
+                        "recordings, and new versions. Map tiles come from OpenFreeMap: only the areas you view are "
                         "requested, and your sightings never leave this PC. When off, a plain "
                         "map of coasts, rivers and borders, built into Thicket, shows instead.",
                         online,
@@ -499,6 +500,7 @@ class SettingsPage(QWidget):
                 "what's new or changed.",
                 importer("inaturalist"),
             ),
+            *([self._missing_files_row()] if self.ctx.inaturalist.has_sightings() else []),
             _row(
                 "From eBird",
                 "Your eBird checklists, from Download My Data (or a life list). Importing "
@@ -512,19 +514,35 @@ class SettingsPage(QWidget):
             ),
             _row(
                 "From a Thicket export",
-                "Sightings (and photos) exported from Thicket on this or another PC.",
+                "Sightings, photos and recordings exported from Thicket on this or another PC.",
                 importer("wildlife"),
             ),
             _row(
                 "Export",
                 "A spreadsheet, Darwin Core for iRecord / NBN Atlas, map data, or everything "
-                "with photos.",
+                "with photos and recordings.",
                 button("Export…", "secondary", "download", theme, self.export_requested.emit),
             ),
         ]
         for batch in self.ctx.import_history.batches()[:5]:
             rows.append(self._batch_row(batch))
         return rows
+
+    def _missing_files_row(self) -> QWidget:
+        online = self.ctx.settings.current.allow_online
+        look = button(
+            "Look for them", "secondary", "search", self.theme, self.missing_files_requested.emit
+        )
+        look.setAccessibleName("Look for photos and recordings on iNaturalist")
+        look.setEnabled(online)
+        return _row(
+            "Photos and recordings from iNaturalist",
+            "Looks for any that your imported sightings don't have yet. Nothing is downloaded "
+            "until you've seen how many there are."
+            if online
+            else "To look for any your imported sightings don't have, allow online features first.",
+            look,
+        )
 
     def _batch_row(self, batch) -> QWidget:
         when = datetime.fromisoformat(batch.imported_at).astimezone()

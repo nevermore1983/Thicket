@@ -33,9 +33,7 @@ def test_check_page_explains_what_will_happen(window, qtbot, tmp_path):
         "<b>3</b> new" in dialog.summary.text() and "1 can't be imported" in dialog.summary.text()
     )
     assert dialog.go_btn.text() == "Import 2 sightings"  # the unmatched name isn't counted yet
-    assert (
-        not dialog.photos_box.isEnabled() and "Allow online features" in dialog.photos_note.text()
-    )
+    assert not dialog.files_box.isEnabled() and "Allow online features" in dialog.files_note.text()
     dialog._choose(
         "Sphecodogastra", window.ctx.catalogue.get(taxon_id(window.ctx, "Beetlus obscurus"))
     )
@@ -86,7 +84,7 @@ def test_ebird_from_settings_to_imported(window, qtbot, tmp_path):
     window.go("settings")
     dialog = window.import_data("ebird")
     assert dialog.windowTitle() == "Import from eBird"
-    assert not dialog.photos_box.isVisible()  # eBird exports have no photo links
+    assert not dialog.files_box.isVisible()  # eBird exports have no photo links
     dialog.open_file(path)
     qtbot.waitUntil(lambda: dialog.pages.currentIndex() == CHECK, timeout=10_000)
     assert (
@@ -157,7 +155,7 @@ def test_wildlife_export_comes_back_in(window, qtbot, tmp_path):
     dialog.open_file(path)
     qtbot.waitUntil(lambda: dialog.pages.currentIndex() == CHECK, timeout=10_000)
     assert "<b>1</b> new sightings" in dialog.summary.text()
-    assert not dialog.photos_box.isVisibleTo(dialog)
+    assert not dialog.files_box.isVisibleTo(dialog)
     dialog._import()
     qtbot.waitUntil(lambda: dialog.outcome is not None, timeout=10_000)
     assert window.ctx.sightings.totals(SightingFilter())[0] == 1

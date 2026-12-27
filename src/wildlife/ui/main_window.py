@@ -34,6 +34,7 @@ from wildlife.ui.components.visuals import plural
 from wildlife.ui.dialogs import SearchPopup
 from wildlife.ui.exchange.export_dialog import ExportDialog
 from wildlife.ui.exchange.import_dialog import ImportDialog
+from wildlife.ui.exchange.web_files import MissingFilesDialog
 from wildlife.ui.maintenance.health_dialog import HealthDialog
 from wildlife.ui.maintenance.restore_dialog import RestoreDialog
 from wildlife.ui.pages.calendar_page import CalendarPage
@@ -255,6 +256,7 @@ class MainWindow(PanelActions, QMainWindow):
         self.settings_page.toast.connect(self._toast)
         self.settings_page.import_requested.connect(self.import_data)
         self.settings_page.export_requested.connect(self.export_data)
+        self.settings_page.missing_files_requested.connect(self.look_for_missing_files)
         self.settings_page.health_requested.connect(self.health_check)
         self.settings_page.restore_requested.connect(self.restore_backup)
         self.settings_page.show_sightings.connect(self.show_sightings)
@@ -333,6 +335,13 @@ class MainWindow(PanelActions, QMainWindow):
             )
         )
         dialog.show_sightings.connect(self.show_sightings)
+        dialog.open()
+        return dialog
+
+    def look_for_missing_files(self) -> MissingFilesDialog:
+        """Photos and recordings on iNaturalist that imported sightings don't have."""
+        dialog = MissingFilesDialog(self.ctx, self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.open()
         return dialog
 

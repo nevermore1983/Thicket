@@ -151,6 +151,11 @@ class InaturalistImporter(RecordImporter):
         records = read_file(path, local_clock(self.region()))  # UTC times: the region's clock
         return self.preview_records(records, path.name, SOURCE, progress)
 
+    def has_sightings(self) -> bool:
+        """Has anything here been imported from iNaturalist?"""
+        with self._db.connection() as conn:
+            return bool(repo.sightings_from(conn, SOURCE))
+
     # ---- photos and recordings (optional, online) --------------------------------------
     def fetch_files(
         self,

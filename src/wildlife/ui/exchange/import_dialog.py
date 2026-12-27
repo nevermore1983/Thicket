@@ -1,9 +1,9 @@
 """The import window: choose a file → (match columns) → check what will happen → import.
 
 One window for every kind of import:
-* iNaturalist exports (with optional photo download),
+* iNaturalist exports (optionally downloading photos and recordings),
 * any spreadsheet saved as CSV (with a step to say which column is which),
-* Thicket's own export (.zip with photos, or .json).
+* Thicket's own export (.zip with photos and recordings, or .json).
 
 Nothing changes until "Import" is pressed, and the whole import can be undone in one
 go. Reading, importing and downloading all run in the background.
@@ -12,7 +12,6 @@ go. Reading, importing and downloading all run in the background.
 from __future__ import annotations
 
 import html
-import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,10 +44,12 @@ from wildlife.services.wildlife_import import WildlifePlan
 from wildlife.ui.components.common import Callout, Segmented, button, clear_layout
 from wildlife.ui.components.species_picker import SpeciesPicker
 from wildlife.ui.components.visuals import plural
+from wildlife.ui.exchange.web_files import WebWork, result_text
 from wildlife.ui.theme.manager import ThemeManager
 from wildlife.ui.workers import run_in_background
 
 CHOOSE, MAP, CHECK, DONE = range(4)
+THE_REST = "To get the rest, use “Look for them” in Settings › Import & export."
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,8 +113,8 @@ KINDS = {
             "wildlife",
             "Import a Thicket export",
             "Bring back a Thicket export",
-            "An export from Thicket on this PC or another: the <b>.zip</b> with photos, or "
-            "the <b>.json</b>. Places, outings and photos come with the sightings. Anything "
+            "An export from Thicket on this PC or another: the <b>.zip</b> with photos and "
+            "recordings, or the <b>.json</b>. Places and outings come with the sightings. Anything "
             "already here is left as it is, so importing the same export twice is safe. "
             "Exports from before Thicket was renamed (“WildLife export”) work too.",
             "",
@@ -138,7 +139,6 @@ class ImportDialog(QDialog):
         self.outcome = None
         self.choices: dict[str, int] = {}
         self.combos: dict[str, QComboBox] = {}
-        self._cancel = threading.Event()
         self._busy = False
         self.setWindowTitle(self.kind.window_title)
         self.setMinimumSize(580, 500)
@@ -255,10 +255,10 @@ class ImportDialog(QDialog):
         v.addWidget(self.summary)
         scroll, self.check_body = self._scroll()
         v.addWidget(scroll, 1)
-        self.photos_box = QCheckBox("Also download the photos from iNaturalist")
-        v.addWidget(self.photos_box)
-        self.photos_note = self._text(role="caption")
-        v.addWidget(self.photos_note)
+        self.files_box = QCheckBox("Also download the photos and recordings from iNaturalist")
+        v.addWidget(self.files_box)
+        self.files_note = self._text(role="caption")
+        v.addWidget(self.files_note)
         return page
 
     def _done_page(self) -> QWidget:
@@ -274,14 +274,16 @@ class ImportDialog(QDialog):
         v.addWidget(self.progress)
         self.progress_text = self._text()
         v.addWidget(self.progress_text)
+        self.download = WebWork()
+        self.download.done.connect(lambda r: self._fetched(result_text(r, THE_REST)))
+        self.download.failed.connect(lambda why: self._fetched(f"{why} {THE_REST}"))
+        v.addWidget(self.download)
         row = QHBoxLayout()
-        self.stop_btn = button("Stop downloading", "secondary", None, None, self._cancel.set)
-        self.stop_btn.hide()
         self.view_btn = button(
             "Show imported sightings", "secondary", "list", self.theme, self._view
         )
         self.undo_btn = button("Undo import", "ghost", None, None, self._undo)
-        for b in (self.stop_btn, self.view_btn, self.undo_btn):
+        for b in (self.view_btn, self.undo_btn):
             row.addWidget(b)
         row.addStretch(1)
         v.addLayout(row)
@@ -439,20 +441,20 @@ class ImportDialog(QDialog):
         clear_layout(self.check_body)
         self.check_title.setText(f"Check before importing: {plan.file_name}")
         online = self.ctx.settings.current.allow_online
-        self.photos_box.setVisible(self.kind.key == "inaturalist")
-        self.photos_note.setVisible(self.kind.key == "inaturalist")
+        self.files_box.setVisible(self.kind.key == "inaturalist")
+        self.files_note.setVisible(self.kind.key == "inaturalist")
         if isinstance(plan, WildlifePlan):
             self._fill_wildlife_check(plan)
         else:
             self._fill_record_check(plan)
         self.check_body.addStretch(1)
-        self.photos_box.setEnabled(online)
-        self.photos_box.setChecked(online)
-        self.photos_note.setText(
-            "Downloads each observation's photos (original size, usually 1–3 MB each) into your "
-            "photo library, in the background. Photos already here aren't downloaded again."
+        self.files_box.setEnabled(online)
+        self.files_box.setChecked(online)
+        self.files_note.setText(
+            "Downloads each observation's photos (original size, usually 1–3 MB each) and "
+            "recordings, in the background. Ones already here aren't downloaded again."
             if online
-            else "Photos need the internet: turn on “Allow online features” in Settings to "
+            else "These need the internet: turn on “Allow online features” in Settings to "
             "download them."
         )
 
@@ -590,10 +592,10 @@ class ImportDialog(QDialog):
         if self.plan is None or self._busy:
             return
         self._busy = True
-        fetch_photos = (
+        fetch_files = (
             self.kind.key == "inaturalist"
-            and self.photos_box.isChecked()
-            and self.photos_box.isEnabled()
+            and self.files_box.isChecked()
+            and self.files_box.isEnabled()
         )
         self.done_title.setText("Importing…")
         self.done_text.setText("")
@@ -636,8 +638,8 @@ class ImportDialog(QDialog):
             self.view_btn.setVisible(changed)
             self.undo_btn.setVisible(changed)
             self.imported.emit(result)
-            if fetch_photos and changed:
-                self._fetch_photos(result)
+            if fetch_files and changed:
+                self._fetch_files(result)
 
         def failed(exc: BaseException) -> None:
             if not shiboken6.isValid(self):
@@ -661,50 +663,21 @@ class ImportDialog(QDialog):
         self.progress.setValue(int(fraction * 100))
         self.progress_text.setText(step)
 
-    def _fetch_photos(self, result) -> None:
+    def _fetch_files(self, result) -> None:
         self._busy = True
-        self._cancel.clear()
-        self.undo_btn.setEnabled(False)  # not while photos are arriving
-        self.progress.show()
-        self.progress.setRange(0, 0)
-        self.progress_text.setText("Finding the photos on iNaturalist…")
-        self.stop_btn.show()
+        self.undo_btn.setEnabled(False)  # not while files are arriving
+        self.download.start(
+            lambda progress, cancelled: self.ctx.inaturalist.fetch_files(
+                result, progress, cancelled
+            ),
+            "Finding the photos and recordings on iNaturalist…",
+            "Downloading {} of {}",
+        )
 
-        def work(report):
-            return self.ctx.inaturalist.fetch_files(
-                result,
-                lambda d, t: report(f"Downloading photos: {d:,} of {t:,}", d / t if t else 1),
-                self._cancel.is_set,
-            )
-
-        def finished(outcome) -> None:
-            if not shiboken6.isValid(self):
-                return
-            self._busy = False
-            self.stop_btn.hide()
-            self.progress.hide()
-            self.undo_btn.setEnabled(True)
-            text = outcome.describe()
-            if outcome.cancelled:
-                text += ". Stopped: the rest can be fetched by importing the same file again."
-            elif outcome.failed:
-                text += ". Try again later by importing the same file again."
-            self.progress_text.setText(f"Photos: {text}")
-
-        def failed(exc: BaseException) -> None:
-            if not shiboken6.isValid(self):
-                return
-            self._busy = False
-            self.stop_btn.hide()
-            self.progress.hide()
-            self.undo_btn.setEnabled(True)
-            self.progress_text.setText(
-                exc.user_message
-                if isinstance(exc, WildlifeError)
-                else "Photos couldn't be downloaded."
-            )
-
-        run_in_background(work, finished, failed, self._on_progress)
+    def _fetched(self, text: str) -> None:
+        self._busy = False
+        self.undo_btn.setEnabled(True)
+        self.progress_text.setText(html.escape(text))
 
     def _view(self) -> None:
         if self.outcome:
@@ -722,5 +695,5 @@ class ImportDialog(QDialog):
             self.outcome = None
 
     def reject(self) -> None:
-        self._cancel.set()  # photos stop after the current one; what arrived is kept
+        self.download.stop()  # after the current file; what arrived is kept
         super().reject()
