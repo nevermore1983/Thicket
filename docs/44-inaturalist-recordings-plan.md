@@ -2,7 +2,7 @@
 
 **Date:** 26 December 2026. **Target:** Thicket 1.23.0.
 
-**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 and 27 Dec):** results in sections 10 and 11. Step 3's notes are in section 12.
+**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 and 27 Dec):** results in sections 10 and 11. Step 3's notes are in section 12. **It's 1.23.1, not 1.23.0:** section 13 says why.
 
 Thicket 1.22.0 can keep sound recordings, but importing from iNaturalist only brings photos. This adds:
 
@@ -154,3 +154,11 @@ So I'd add **a small list of the iNaturalist files Thicket has already dealt wit
 **One test failed once,** when the PC was busy: the one that types "robin" into the species box with French names on. It didn't fail again in 332 tries, so the cause isn't known. The search gave the right species for every part of the word. The test used to read the list as soon as it appeared. Now it waits for the finished list, and says what was in the box if that never comes.
 
 **Someone has now listened:** the Blackbird, played in the packaged app, sounded right.
+
+## 13. Why it's 1.23.1 (27 Dec)
+
+The run for 1.23.0 stopped at the tests, so it was never published. The app was fine; a test from step 1 wasn't. An AudioMoth notes the time in UTC, and Thicket turns it into the PC's own time. The test expected British Summer Time, so it passed here and failed on GitHub's machine, whose clock is UTC.
+
+The test now works in any time zone. All the tests can also be run here on a UTC clock (`TZ=UTC0`), which gave the same failure as GitHub. That's now part of the checks before a release.
+
+The tag v1.23.0 stays on GitHub, without a release.

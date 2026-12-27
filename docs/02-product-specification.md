@@ -177,8 +177,8 @@ Realise 8 "Ruddy Darter" sightings were actually Common Darter → filter → se
 | Export full archive (.zip: data + photos + readme) | Must | 11 |
 | Import CSV with column mapping, preview, validation report, duplicate check | Must | 11 |
 | Import the app's own JSON export (round-trip) | Must | 11 |
-| Import from iNaturalist, with its photos (docs/11) and recordings (docs/44) | Should | 11; recordings 1.23.0 |
-| Look for photos and recordings that sightings imported from iNaturalist don't have yet (docs/44) | Should | 1.23.0 |
+| Import from iNaturalist, with its photos (docs/11) and recordings (docs/44) | Should | 11; recordings 1.23.1 |
+| Look for photos and recordings that sightings imported from iNaturalist don't have yet (docs/44) | Should | 1.23.1 |
 | Location blurring and photo GPS stripping on export | Should | 11 |
 | Export KML (Google Earth) | Could | 11 |
 | iRecord-ready CSV column preset | Should | 11 |

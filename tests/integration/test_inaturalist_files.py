@@ -6,7 +6,7 @@ generated photos and short generated recordings.
 
 import re
 import struct
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -98,7 +98,8 @@ def test_the_only_date_believed_is_an_audiomoths(ctx, tmp_path, online):
     ctx.inaturalist.fetch_files(result)
     plain, moth = ctx.sounds.for_sighting(result.added[0])
     assert (plain.recorded_at, plain.recorded_source) == (None, None)
-    assert moth.recorded_at == "2026-05-03 05:12:00"  # British Summer Time
+    here = datetime(2026, 5, 3, 4, 12, tzinfo=UTC).astimezone()  # in this PC's time zone
+    assert moth.recorded_at == here.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def test_hidden_files_are_left_out(ctx, tmp_path, online):
