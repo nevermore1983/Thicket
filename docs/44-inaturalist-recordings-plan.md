@@ -2,7 +2,7 @@
 
 **Date:** 26 December 2026. **Target:** Thicket 1.23.0.
 
-**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 and 27 Dec):** results in sections 10 and 11. Step 3's notes are in section 12. **It's 1.23.1, not 1.23.0:** section 13 says why.
+**Your choice (26 Dec):** a button in Settings for what's missing. **Steps 1 and 2 done (26 and 27 Dec):** results in sections 10 and 11. Step 3's notes are in section 12. **Released as 1.23.1 (27 Dec).** Section 13 says why it isn't 1.23.0.
 
 Thicket 1.22.0 can keep sound recordings, but importing from iNaturalist only brings photos. This adds:
 
@@ -161,4 +161,4 @@ The run for 1.23.0 stopped at the tests, so it was never published. The app was 
 
 The test now works in any time zone. All the tests can also be run here on a UTC clock (`TZ=UTC0`), which gave the same failure as GitHub. That's now part of the checks before a release.
 
-The tag v1.23.0 stays on GitHub, without a release.
+The tag v1.23.0 stays on GitHub, without a release. **1.23.1 passed on its first run.** Its installer is 170.7 MB, the same as 1.22.0's.
